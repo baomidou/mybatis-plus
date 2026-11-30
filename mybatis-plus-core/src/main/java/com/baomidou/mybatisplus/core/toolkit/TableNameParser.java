@@ -21,6 +21,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -122,7 +123,7 @@ public final class TableNameParser {
                     processFromToken(tokens, index, visitor);
                 } else if (isOnDuplicateKeyUpdate(current, index)) {
                     index = skipDuplicateKeyUpdateIndex(index);
-                } else if (concerned.contains(current.toLowerCase())) {
+                } else if (concerned.contains(current.toLowerCase(Locale.ROOT))) {
                     if (hasMoreTokens(tokens, index)) {
                         SqlToken next = tokens.get(index++);
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && IGNORE.equalsIgnoreCase(next.getValue())) {
@@ -203,7 +204,7 @@ public final class TableNameParser {
     private boolean isCreateIndex(String current, List<SqlToken> tokens, int index) {
         if (TOKEN_CREATE.equalsIgnoreCase(current) && hasMoreTokens(tokens, index + 4)) {
             String next = tokens.get(index + 1).getValue();
-            if (INDEX_TYPES.contains(next.toUpperCase())) {
+            if (INDEX_TYPES.contains(next.toUpperCase(Locale.ROOT))) {
                 next = tokens.get(index + 2).getValue();
             }
             return TOKEN_INDEX.equalsIgnoreCase(next);
@@ -316,7 +317,7 @@ public final class TableNameParser {
 
     private static void visitNameToken(SqlToken token, TableNameVisitor visitor) {
         if (token != null) {
-            String value = token.getValue().toLowerCase();
+            String value = token.getValue().toLowerCase(Locale.ROOT);
             if (!ignored.contains(value)) {
                 visitor.visit(token);
             }
@@ -333,7 +334,7 @@ public final class TableNameParser {
         Map<String, String> tableMap = new HashMap<>();
         accept(token -> {
             String name = token.getValue();
-            tableMap.putIfAbsent(name.toLowerCase(), name);
+            tableMap.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
         });
         return new HashSet<>(tableMap.values());
     }

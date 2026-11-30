@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -150,6 +151,28 @@ public class TableNameParserTest {
     public void shouldParseTablesFromJoin() {
         String sql = "SELECT coluname(s) FROM table1 join table2 ON table1.coluname=table2.coluname";
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldParseTablesWithTurkishLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+
+            String sql = "INSERT INTO archive SELECT a.id FROM alpha a JOIN beta b ON a.id = b.id STRAIGHT_JOIN gamma g ON a.id = g.id";
+            assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("archive", "alpha", "beta", "gamma"));
+
+            sql = "MERGE INTO employees e USING hr_records h ON (e.id = h.emp_id) WHEN MATCHED THEN UPDATE SET e.address = h.address";
+            assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("employees", "hr_records"));
+
+            sql = "CREATE unique INDEX index_name ON table1 (a)";
+            assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1"));
+
+            sql = "SELECT * FROM ITEMS a, items b";
+            assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("ITEMS"));
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     @Test
