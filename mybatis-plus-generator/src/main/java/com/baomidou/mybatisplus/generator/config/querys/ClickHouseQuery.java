@@ -28,12 +28,12 @@ public class ClickHouseQuery extends AbstractDbQuery {
 
     @Override
     public String tablesSql() {
-        return "SELECT * FROM system.tables WHERE 1=1 ";
+        return "SELECT * FROM system.tables WHERE database = %1$s";
     }
 
     @Override
     public String tableFieldsSql() {
-        return "select * from system.columns where table='%s'";
+        return "SELECT * FROM system.columns c WHERE c.database = %2$s AND c.table = '%1$s' ORDER BY c.position";
     }
 
     @Override
