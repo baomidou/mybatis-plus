@@ -32,7 +32,7 @@ public class OracleQuery extends AbstractDbQuery {
     public String tableFieldsSql() {
         return "SELECT A.COLUMN_NAME, CASE WHEN A.DATA_TYPE='NUMBER' THEN "
                 + "(CASE WHEN A.DATA_PRECISION IS NULL THEN A.DATA_TYPE "
-                + "WHEN NVL(A.DATA_SCALE, 0) > 0 THEN A.DATA_TYPE||'('||A.DATA_PRECISION||','||A.DATA_SCALE||')' "
+                + "WHEN NVL(A.DATA_SCALE, 0) <> 0 THEN A.DATA_TYPE||'('||A.DATA_PRECISION||','||A.DATA_SCALE||')' "
                 + "ELSE A.DATA_TYPE||'('||A.DATA_PRECISION||')' END) "
                 + "ELSE A.DATA_TYPE END DATA_TYPE, B.COMMENTS,DECODE(C.POSITION, '1', 'PRI') KEY "
                 + "FROM ALL_TAB_COLUMNS A "
