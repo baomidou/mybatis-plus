@@ -137,14 +137,14 @@ public class DdlHelper {
                     }
                     scriptRunner.setDelimiter(delimiter);
                     File file = new File(sqlFile);
-                    if (file.exists()) {
-                        scriptRunner.runScript(new FileReader(file));
-                    } else {
-                        scriptRunner.runScript(new InputStreamReader(getInputStream(sqlFile)));
+                    try (Reader reader = file.exists()
+                            ? new FileReader(file)
+                            : new InputStreamReader(getInputStream(sqlFile))) {
+                        scriptRunner.runScript(reader);
+                        recordHistory(
+                                connection, sqlRunner,
+                                ddlGenerator.insertDdlHistory(sqlFile, StringPool.SQL, getNowTime()));
                     }
-                    recordHistory(
-                            connection, sqlRunner,
-                            ddlGenerator.insertDdlHistory(sqlFile, StringPool.SQL, getNowTime()));
                 }
             } catch (Exception e) {
                 if (ddlScriptErrorHandler != null) {
