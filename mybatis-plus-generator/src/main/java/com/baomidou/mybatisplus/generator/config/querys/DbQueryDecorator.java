@@ -74,6 +74,9 @@ public class DbQueryDecorator extends AbstractDbQuery {
                 || DbType.GAUSS_DB == dbType) {
             tablesSql = String.format(tablesSql, this.schema);
         }
+        if (dbType == DbType.CLICK_HOUSE) {
+            tablesSql = tablesSql.replace("%1$s", clickHouseDatabase());
+        }
         if (strategyConfig.isEnableSqlFilter()) {
             StringBuilder sql = new StringBuilder(tablesSql);
             LikeTable table;
@@ -117,6 +120,8 @@ public class DbQueryDecorator extends AbstractDbQuery {
         } else if (DbType.DM == dbType) {
             tableName = tableName.toUpperCase(Locale.ROOT);
             tableFieldsSql = String.format(tableFieldsSql, this.schema, tableName);
+        } else if (dbType == DbType.CLICK_HOUSE) {
+            tableFieldsSql = String.format(tableFieldsSql, tableName, clickHouseDatabase());
         } else if (DbType.POSTGRE_SQL == dbType) {
             tableFieldsSql = String.format(tableFieldsSql, tableName, tableName, tableName, this.schema);
         } else if (DbType.GAUSS_DB == dbType) {
@@ -125,6 +130,12 @@ public class DbQueryDecorator extends AbstractDbQuery {
             tableFieldsSql = String.format(tableFieldsSql, tableName);
         }
         return tableFieldsSql;
+    }
+
+    private String clickHouseDatabase() {
+        return StringUtils.isBlank(schema)
+                ? "currentDatabase()"
+                : "'" + schema.replace("\\", "\\\\").replace("'", "''") + "'";
     }
 
     @Override
