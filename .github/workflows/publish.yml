@@ -34,7 +34,8 @@ jobs:
               run: chmod +x gradlew
 
             - name: Verify upstream sources and patches
-              run: ./gradlew :mybatis-plus-up:verify
+              # The verifier resolves compile classpaths from other projects.
+              run: ./gradlew :mybatis-plus-up:verify --no-parallel
 
             - name: Build without tests
               run: ./gradlew build -x test

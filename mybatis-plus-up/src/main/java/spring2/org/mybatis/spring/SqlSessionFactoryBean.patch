@@ -1,5 +1,5 @@
 diff --git a/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java b/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
-index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629282a9bab 100644
+index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..08c28a4044e7d6d115b8a813e6ee91ed735a4ed6 100644
 --- a/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
 +++ b/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
 @@ -1,11 +1,11 @@
@@ -367,7 +367,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
       */
      public void addTypeAliases(Class<?>... typeAliases) {
          setTypeAliases(appendArrays(this.typeAliases, typeAliases, Class[]::new));
-@@ -536,16 +530,31 @@ public class SqlSessionFactoryBean
+@@ -536,16 +530,29 @@ public class SqlSessionFactoryBean
      }
  
      /**
@@ -382,9 +382,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
 +    @Override
 +    public void setApplicationContext(ApplicationContext applicationContext) {
 +        this.applicationContext = applicationContext;
-+        if (CompatibleHelper.hasCompatibleSet()) {
-+            CompatibleHelper.getCompatibleSet().setContext(applicationContext);
-+        }
++        CompatibleHelper.getCompatibleSet().setContext(applicationContext);
 +    }
 +
 +    /**
@@ -401,7 +399,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
          this.sqlSessionFactory = buildSqlSessionFactory();
      }
  
-@@ -553,18 +562,18 @@ public class SqlSessionFactoryBean
+@@ -553,18 +560,18 @@ public class SqlSessionFactoryBean
       * Build a {@code SqlSessionFactory} instance.
       * <p>
       * The default implementation uses the standard MyBatis {@code XMLConfigBuilder} API to build a
@@ -424,7 +422,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
          if (this.configuration != null) {
              targetConfiguration = this.configuration;
              if (targetConfiguration.getVariables() == null) {
-@@ -573,16 +582,22 @@ public class SqlSessionFactoryBean
+@@ -573,16 +580,22 @@ public class SqlSessionFactoryBean
                  targetConfiguration.getVariables().putAll(this.configurationProperties);
              }
          } else if (this.configLocation != null) {
@@ -449,7 +447,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
          Optional.ofNullable(this.objectFactory).ifPresent(targetConfiguration::setObjectFactory);
          Optional.ofNullable(this.objectWrapperFactory).ifPresent(targetConfiguration::setObjectWrapperFactory);
          Optional.ofNullable(this.vfs).ifPresent(targetConfiguration::setVfsImpl);
-@@ -632,7 +647,7 @@ public class SqlSessionFactoryBean
+@@ -632,7 +645,7 @@ public class SqlSessionFactoryBean
          Optional.ofNullable(this.defaultScriptingLanguageDriver)
                  .ifPresent(targetConfiguration::setDefaultScriptingLanguage);
  
@@ -458,7 +456,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
              try {
                  targetConfiguration.setDatabaseId(this.databaseIdProvider.getDatabaseId(this.dataSource));
              } catch (SQLException e) {
-@@ -669,8 +684,9 @@ public class SqlSessionFactoryBean
+@@ -669,8 +682,9 @@ public class SqlSessionFactoryBean
                          continue;
                      }
                      try {
@@ -470,7 +468,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
                          xmlMapperBuilder.parse();
                      } catch (Exception e) {
                          throw new IOException("Failed to parse mapping resource: '" + mapperLocation + "'", e);
-@@ -684,7 +700,18 @@ public class SqlSessionFactoryBean
+@@ -684,7 +698,18 @@ public class SqlSessionFactoryBean
              LOGGER.debug(() -> "Property 'mapperLocations' was not specified.");
          }
  
@@ -490,7 +488,7 @@ index 64c49ba6019ae952abbdc4abb9dfffdd8d68d916..caf02b427803f57241df179473b4a629
      }
  
      /**
-@@ -749,5 +776,4 @@ public class SqlSessionFactoryBean
+@@ -749,5 +774,4 @@ public class SqlSessionFactoryBean
          }
          return classes;
      }

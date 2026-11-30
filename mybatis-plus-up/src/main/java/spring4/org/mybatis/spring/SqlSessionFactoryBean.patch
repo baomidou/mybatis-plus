@@ -1,5 +1,5 @@
 diff --git a/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java b/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
-index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629282a9bab 100644
+index bfc266013663d088cedd8fa5a54cb804d6224884..08c28a4044e7d6d115b8a813e6ee91ed735a4ed6 100644
 --- a/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
 +++ b/mybatis-plus-spring/src/main/java/com/baomidou/mybatisplus/spring/MybatisSqlSessionFactoryBean.java
 @@ -1,11 +1,11 @@
@@ -329,7 +329,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
       * @since 2.0.2
       */
      public void setDefaultScriptingLanguageDriver(Class<? extends LanguageDriver> defaultScriptingLanguageDriver) {
-@@ -523,23 +518,43 @@ public class SqlSessionFactoryBean
+@@ -523,23 +518,41 @@ public class SqlSessionFactoryBean
      private <T> T[] appendArrays(T[] oldArrays, T[] newArrays, IntFunction<T[]> generator) {
          if (oldArrays == null) {
              return newArrays;
@@ -344,8 +344,12 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
          }
 -        if (newArrays == null) {
 -            return oldArrays;
-+    }
-+
+-        }
+-        List<T> newList = new ArrayList<>(Arrays.asList(oldArrays));
+-        newList.addAll(Arrays.asList(newArrays));
+-        return newList.toArray(generator.apply(0));
+     }
+ 
 +    /**
 +     * 设置上下文对象
 +     * <p>
@@ -358,14 +362,9 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
 +    @Override
 +    public void setApplicationContext(ApplicationContext applicationContext) {
 +        this.applicationContext = applicationContext;
-+        if (CompatibleHelper.hasCompatibleSet()) {
-+            CompatibleHelper.getCompatibleSet().setContext(applicationContext);
-         }
--        List<T> newList = new ArrayList<>(Arrays.asList(oldArrays));
--        newList.addAll(Arrays.asList(newArrays));
--        return newList.toArray(generator.apply(0));
-     }
- 
++        CompatibleHelper.getCompatibleSet().setContext(applicationContext);
++    }
++
 +    /**
 +     * {@inheritDoc}
 +     */
@@ -382,7 +381,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
          this.sqlSessionFactory = buildSqlSessionFactory();
      }
  
-@@ -547,18 +562,18 @@ public class SqlSessionFactoryBean
+@@ -547,18 +560,18 @@ public class SqlSessionFactoryBean
       * Build a {@code SqlSessionFactory} instance.
       * <p>
       * The default implementation uses the standard MyBatis {@code XMLConfigBuilder} API to build a
@@ -405,7 +404,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
          if (this.configuration != null) {
              targetConfiguration = this.configuration;
              if (targetConfiguration.getVariables() == null) {
-@@ -567,16 +582,22 @@ public class SqlSessionFactoryBean
+@@ -567,16 +580,22 @@ public class SqlSessionFactoryBean
                  targetConfiguration.getVariables().putAll(this.configurationProperties);
              }
          } else if (this.configLocation != null) {
@@ -430,7 +429,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
          Optional.ofNullable(this.objectFactory).ifPresent(targetConfiguration::setObjectFactory);
          Optional.ofNullable(this.objectWrapperFactory).ifPresent(targetConfiguration::setObjectWrapperFactory);
          Optional.ofNullable(this.vfs).ifPresent(targetConfiguration::setVfsImpl);
-@@ -626,7 +647,7 @@ public class SqlSessionFactoryBean
+@@ -626,7 +645,7 @@ public class SqlSessionFactoryBean
          Optional.ofNullable(this.defaultScriptingLanguageDriver)
                  .ifPresent(targetConfiguration::setDefaultScriptingLanguage);
  
@@ -439,7 +438,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
              try {
                  targetConfiguration.setDatabaseId(this.databaseIdProvider.getDatabaseId(this.dataSource));
              } catch (SQLException e) {
-@@ -663,8 +684,9 @@ public class SqlSessionFactoryBean
+@@ -663,8 +682,9 @@ public class SqlSessionFactoryBean
                          continue;
                      }
                      try {
@@ -451,7 +450,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
                          xmlMapperBuilder.parse();
                      } catch (Exception e) {
                          throw new IOException("Failed to parse mapping resource: '" + mapperLocation + "'", e);
-@@ -678,9 +700,23 @@ public class SqlSessionFactoryBean
+@@ -678,9 +698,23 @@ public class SqlSessionFactoryBean
              LOGGER.debug(() -> "Property 'mapperLocations' was not specified.");
          }
  
@@ -476,7 +475,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
      @Override
      public SqlSessionFactory getObject() throws Exception {
          if (this.sqlSessionFactory == null) {
-@@ -690,16 +726,25 @@ public class SqlSessionFactoryBean
+@@ -690,16 +724,25 @@ public class SqlSessionFactoryBean
          return this.sqlSessionFactory;
      }
  
@@ -502,7 +501,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
      @Override
      public void onApplicationEvent(ContextRefreshedEvent event) {
          if (failFast) {
-@@ -710,15 +755,16 @@ public class SqlSessionFactoryBean
+@@ -710,15 +753,16 @@ public class SqlSessionFactoryBean
  
      private Set<Class<?>> scanClasses(String packagePatterns, Class<?> assignableType) throws IOException {
          Set<Class<?>> classes = new HashSet<>();
@@ -522,7 +521,7 @@ index bfc266013663d088cedd8fa5a54cb804d6224884..caf02b427803f57241df179473b4a629
                      Class<?> clazz = Resources.classForName(classMetadata.getClassName());
                      if (assignableType == null || assignableType.isAssignableFrom(clazz)) {
                          classes.add(clazz);
-@@ -730,5 +776,4 @@ public class SqlSessionFactoryBean
+@@ -730,5 +774,4 @@ public class SqlSessionFactoryBean
          }
          return classes;
      }
