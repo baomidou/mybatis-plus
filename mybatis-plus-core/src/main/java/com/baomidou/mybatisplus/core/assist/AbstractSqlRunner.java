@@ -45,6 +45,10 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
     private static final GenericTokenParser DEFAULT_TOKEN_PARSER = new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE,
             content -> HASH_LEFT_BRACE + content + RIGHT_BRACE);
 
+    /** 无绑定参数时保留花括号，并沿用 GenericTokenParser 对转义括号的处理。 */
+    private static final GenericTokenParser LITERAL_TOKEN_PARSER = new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE,
+            content -> LEFT_BRACE + content + RIGHT_BRACE);
+
     /**
      * 校验索引正则
      *
@@ -60,7 +64,7 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
     private static final String ARG0 = "arg0";
 
     /**
-     * 获取执行语句 (将原始占位符语句转换为标准占位符语句)
+     * 获取执行语句。有绑定参数时转换占位符，无绑定参数时保留 SQL 中的花括号。
      *
      * @param sql 原始sql
      * @param args 参数
@@ -68,7 +72,10 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
      * @since 3.5.12
      */
     protected String parse(String sql, Object... args) {
-        if (args != null && args.length == 1 && args[0] != null) {
+        if (args == null || args.length == 0) {
+            return LITERAL_TOKEN_PARSER.parse(sql);
+        }
+        if (args.length == 1 && args[0] != null) {
             Object arg = args[0];
             Class<?> clazz = arg.getClass();
             return new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE, content -> {
