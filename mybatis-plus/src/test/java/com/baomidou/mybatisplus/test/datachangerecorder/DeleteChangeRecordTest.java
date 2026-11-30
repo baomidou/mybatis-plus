@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -37,6 +38,23 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
         assertThat((Iterable<JsonNode>) rows)
                 .extracting(row -> row.get("ID").textValue(), row -> row.get("NOTE").textValue())
                 .containsExactlyInAnyOrder(tuple("1", note), tuple("2", "Delivered"));
+    }
+
+    @Test
+    void roundTripsInsertAndUpdateAuditValues() throws Exception {
+        String before = "desk\nA\\reception";
+        String after = "rack\tB \"ready\"";
+        var note = new DeliveryNote();
+        note.setId(10L);
+        note.setNote(before);
+        doTestAutoCommit(mapper -> assertThat(mapper.insert(note)).isOne());
+        var json = new ObjectMapper();
+        assertThat(json.readTree(recorded.toString()).at("/changedData/0/NOTE").textValue())
+                .isEqualTo("null->" + before);
+        note.setNote(after);
+        doTestAutoCommit(mapper -> assertThat(mapper.updateById(note)).isOne());
+        assertThat(json.readTree(recorded.toString()).at("/changedData/0/NOTE").textValue())
+                .isEqualTo(before + "->" + after);
     }
 
     @Override

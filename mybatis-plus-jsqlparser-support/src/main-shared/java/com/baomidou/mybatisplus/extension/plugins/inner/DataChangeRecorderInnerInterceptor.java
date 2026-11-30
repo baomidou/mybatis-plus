@@ -959,10 +959,10 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
 
         public String generateDataStr() {
             StringBuilder sb = new StringBuilder();
-            sb.append("\"").append(columnName).append("\"").append(":").append("\"")
-                    .append(convertDoubleQuotes(originalValue)).append("->").append(convertDoubleQuotes(updateValue))
-                    .append("\"").append(",");
-            return sb.toString();
+            appendJsonString(sb, columnName);
+            sb.append(':');
+            appendJsonString(sb, String.valueOf(originalValue) + "->" + updateValue);
+            return sb.append(',').toString();
         }
 
         public String convertDoubleQuotes(Object obj) {
@@ -1005,17 +1005,20 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         }
 
         public String generateUpdatedDataStr() {
-            StringBuilder sb = new StringBuilder();
-            sb.append("{");
+            StringBuilder sb = new StringBuilder("{");
             if (pkColumnName != null) {
-                sb.append("\"").append(pkColumnName).append("\"").append(":").append("\"")
-                        .append(convertDoubleQuotes(pkColumnVal)).append("\"").append(",");
+                appendJsonString(sb, pkColumnName);
+                sb.append(':');
+                appendJsonString(sb, String.valueOf(pkColumnVal));
+                sb.append(',');
             }
             for (DataColumnChangeResult update : updatedColumns) {
                 sb.append(update.generateDataStr());
             }
-            sb.replace(sb.length() - 1, sb.length(), "}");
-            return sb.toString();
+            if (sb.length() > 1) {
+                sb.setLength(sb.length() - 1);
+            }
+            return sb.append('}').toString();
         }
 
         public String convertDoubleQuotes(Object obj) {
