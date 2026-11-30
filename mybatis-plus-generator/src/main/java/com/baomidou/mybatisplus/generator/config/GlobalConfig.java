@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 /**
@@ -44,7 +45,9 @@ public class GlobalConfig {
      * 生成文件的输出目录【 windows:D:// linux or mac:/tmp 】
      */
     @Getter
-    private String outputDir = System.getProperty("os.name").toLowerCase().contains("windows") ? "D://" : "/tmp";
+    private String outputDir = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows")
+            ? "D://"
+            : "/tmp";
 
     /**
      * 是否打开输出目录

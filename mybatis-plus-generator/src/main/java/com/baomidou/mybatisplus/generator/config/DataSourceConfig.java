@@ -36,6 +36,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -157,7 +158,7 @@ public class DataSourceConfig {
      */
     @NotNull
     public DbType getDbType() {
-        return this.getDbType(this.url.toLowerCase());
+        return this.getDbType(this.url.toLowerCase(Locale.ROOT));
     }
 
     /**
@@ -304,7 +305,7 @@ public class DataSourceConfig {
             schema = "current schema";
         } else if (DbType.ORACLE == dbType || DbType.POLARDB == dbType) {
             // oracle 默认 schema=username
-            schema = this.username.toUpperCase();
+            schema = this.username.toUpperCase(Locale.ROOT);
         }
         return schema;
     }

@@ -71,6 +71,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -181,7 +182,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
      * @return
      */
     protected boolean allowProcess(String sql) {
-        String sqlTrim = sql.trim().toUpperCase();
+        String sqlTrim = sql.trim().toUpperCase(Locale.ROOT);
         return sqlTrim.startsWith("INSERT") || sqlTrim.startsWith("UPDATE") || sqlTrim.startsWith("DELETE");
     }
 
@@ -195,7 +196,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     public OperationResult processInsert(Insert insertStmt, BoundSql boundSql) {
-        String operation = SqlCommandType.INSERT.name().toLowerCase();
+        String operation = SqlCommandType.INSERT.name().toLowerCase(Locale.ROOT);
         Table table = insertStmt.getTable();
         String tableName = table.getName();
         Optional<OperationResult> optionalOperationResult = ignoredTableColumns(tableName, operation);
@@ -217,7 +218,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         PlainSelect selectBody = new PlainSelect();
         Table table = updateStmt.getTable();
         String tableName = table.getName();
-        String operation = SqlCommandType.UPDATE.name().toLowerCase();
+        String operation = SqlCommandType.UPDATE.name().toLowerCase(Locale.ROOT);
         Optional<OperationResult> optionalOperationResult = ignoredTableColumns(tableName, operation);
         if (optionalOperationResult.isPresent()) {
             return optionalOperationResult.get();
@@ -255,7 +256,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     private Optional<OperationResult> ignoredTableColumns(String table, String operation) {
-        final Set<String> ignoredColumns = ignoredTableColumns.get(table.toUpperCase());
+        final Set<String> ignoredColumns = ignoredTableColumns.get(table.toUpperCase(Locale.ROOT));
         if (ignoredColumns != null) {
             if (ignoredColumns.stream().anyMatch("*"::equals)) {
                 OperationResult result = new OperationResult();
@@ -313,9 +314,11 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                     Expression updateExps = updateList.get(i);
                     if (!(updateExps instanceof JdbcParameter)) {
                         columnNameValMap.put(
-                                updateSet.getColumns().get(i).getColumnName().toUpperCase(), updateExps.toString());
+                                updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT),
+                                updateExps.toString());
                     }
-                    columnSetIndexMap.put(index++, updateSet.getColumns().get(i).getColumnName().toUpperCase());
+                    columnSetIndexMap
+                            .put(index++, updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT));
                 }
             }
         } else if (statement instanceof Insert) {
@@ -327,7 +330,8 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         for (Column item : selectItemsFromUpdateSql) {
             //FIRSTNAME: FIRST_NAME/FIRST-NAME/FIRST$NAME/FIRST.NAME
             relatedColumnsUpperCaseWithoutUnderline.put(
-                    item.getColumnName().replaceAll("[._\\-$]", "").toUpperCase(), item.getColumnName().toUpperCase());
+                    item.getColumnName().replaceAll("[._\\-$]", "").toUpperCase(Locale.ROOT),
+                    item.getColumnName().toUpperCase(Locale.ROOT));
         }
         MetaObject metaObject = SystemMetaObject.forObject(updateSql.getParameterObject());
         int index = 0;
@@ -338,7 +342,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 continue;
             }
             String[] arr = propertyName.split("\\.");
-            String propertyNameTrim = arr[arr.length - 1].replace("_", "").toUpperCase();
+            String propertyNameTrim = arr[arr.length - 1].replace("_", "").toUpperCase(Locale.ROOT);
             try {
                 final String columnName = columnSetIndexMap
                         .getOrDefault(index++, getColumnNameByProperty(propertyNameTrim, tableName));
@@ -378,7 +382,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
      */
     private List<DataChangedRecord> compareAndGetUpdatedColumnDatas(String tableName, OriginalDataObj originalDataObj,
             Map<String, Object> columnNameValMap) {
-        final Set<String> ignoredColumns = ignoredTableColumns.get(tableName.toUpperCase());
+        final Set<String> ignoredColumns = ignoredTableColumns.get(tableName.toUpperCase(Locale.ROOT));
         if (originalDataObj == null || originalDataObj.isEmpty()) {
             DataChangedRecord oneRecord = new DataChangedRecord();
             List<DataColumnChangeResult> updateColumns = new ArrayList<>(columnNameValMap.size());
@@ -437,7 +441,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 //age=#{ew.paramNameValuePairs.MPGENVAL1}
                 String[] nameAndValuePair = setItem.split("=", 2);
                 if (nameAndValuePair.length == 2) {
-                    String setColName = nameAndValuePair[0].trim().toUpperCase();
+                    String setColName = nameAndValuePair[0].trim().toUpperCase(Locale.ROOT);
                     String setColVal = nameAndValuePair[1].trim();//#{.mp}
                     if (columnSetIndexMap.containsValue(setColName)) {
                         String[] mpGenKeyArray = setColVal.split("\\.");
@@ -500,7 +504,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 }
                 for (TableFieldInfo tableFieldInfo : fieldList) {
                     if (propertyName.equalsIgnoreCase(tableFieldInfo.getProperty())) {
-                        return tableFieldInfo.getColumn().toUpperCase();
+                        return tableFieldInfo.getColumn().toUpperCase(Locale.ROOT);
                     }
                 }
                 return propertyName;
@@ -635,7 +639,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         final FromItem fromItem = selectBody.getFromItem();
         if (fromItem instanceof Table) {
             Table fromTable = (Table) fromItem;
-            final String tableName = fromTable.getName().toUpperCase();
+            final String tableName = fromTable.getName().toUpperCase(Locale.ROOT);
             if (!BATCH_UPDATE_LIMIT_MAP.containsKey(tableName)) {
                 if (count > BATCH_UPDATE_LIMIT) {
                     logger.error(
@@ -672,7 +676,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         List<DataColumnChangeResult> originalColumnDatas = new LinkedList<>();
         DataColumnChangeResult pkval = null;
         for (int i = 1; i <= columnCount; ++i) {
-            String columnName = metaData.getColumnName(i).toUpperCase();
+            String columnName = metaData.getColumnName(i).toUpperCase(Locale.ROOT);
             DataColumnChangeResult col;
             Object updateVal = updatedColumnDatas.get(columnName);
             if (updateVal != null && updateVal.getClass().getCanonicalName().startsWith("java.")) {
@@ -783,7 +787,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     public DataChangeRecorderInnerInterceptor configTableLimitation(String tableName, int limit) {
-        this.BATCH_UPDATE_LIMIT_MAP.put(tableName.toUpperCase(), limit);
+        this.BATCH_UPDATE_LIMIT_MAP.put(tableName.toUpperCase(Locale.ROOT), limit);
         return this;
     }
 
@@ -812,11 +816,11 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                         table);
                 continue;
             }
-            String tableName = table.substring(0, index).trim().toUpperCase();
+            String tableName = table.substring(0, index).trim().toUpperCase(Locale.ROOT);
             String[] columnArray = table.substring(index + 1).split(",");
             Set<String> columnSet = new HashSet<>(columnArray.length);
             for (String column : columnArray) {
-                column = column.trim().toUpperCase();
+                column = column.trim().toUpperCase(Locale.ROOT);
                 if (column.isEmpty()) {
                     continue;
                 }
@@ -989,7 +993,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             boolean hasUpdate = false;
             updatedColumns = new ArrayList<>(originalColumnDatas.size());
             for (DataColumnChangeResult originalColumn : originalColumnDatas) {
-                final String columnName = originalColumn.getColumnName().toUpperCase();
+                final String columnName = originalColumn.getColumnName().toUpperCase(Locale.ROOT);
                 if (ignoredColumns != null && ignoredColumns.contains(columnName)
                         || ignoreAllColumns.contains(columnName)) {
                     continue;

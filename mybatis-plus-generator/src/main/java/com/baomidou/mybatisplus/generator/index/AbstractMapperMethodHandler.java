@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.generator.config.po.TableInfo;
 import com.baomidou.mybatisplus.generator.jdbc.DatabaseMetaDataWrapper.Index;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -92,7 +93,7 @@ public abstract class AbstractMapperMethodHandler implements IGenerateMapperMeth
      * @since 3.5.12
      */
     public boolean isPrimaryKey(String indexName) {
-        return indexName.toUpperCase().startsWith(ConstVal.PRIMARY);
+        return indexName.toUpperCase(Locale.ROOT).startsWith(ConstVal.PRIMARY);
     }
 
 }

@@ -147,7 +147,7 @@ public class DatabaseMetaDataWrapper {
                 column.nullable = resultSet.getInt("NULLABLE") == DatabaseMetaData.columnNullable;
                 column.generatedColumn = isGeneratedOrAutoIncrementColumn(resultSet, "IS_GENERATEDCOLUMN");
                 column.autoIncrement = isGeneratedOrAutoIncrementColumn(resultSet, "IS_AUTOINCREMENT");
-                columnsInfoMap.put(name.toLowerCase(), column);
+                columnsInfoMap.put(name.toLowerCase(Locale.ROOT), column);
             }
             return Collections.unmodifiableMap(columnsInfoMap);
         } catch (SQLException e) {

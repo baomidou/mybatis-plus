@@ -661,7 +661,7 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
         if (StringUtils.isBlank(_sqlSegment)) {
             return true;
         }
-        final String _sqlSegmentUpper = _sqlSegment.toUpperCase();
+        final String _sqlSegmentUpper = _sqlSegment.toUpperCase(Locale.ROOT);
         return !(_sqlSegmentUpper.contains(Constants.ORDER_BY) || _sqlSegmentUpper.contains(Constants.LIMIT));
     }
 

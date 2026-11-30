@@ -316,7 +316,7 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                     String whereS = Optional.ofNullable(plainSelect.getWhere()).map(Expression::toString)
                             .orElse(StringPool.EMPTY);
                     // 不区分大小写
-                    whereS = whereS.toLowerCase();
+                    whereS = whereS.toLowerCase(Locale.ROOT);
                     for (Join join : joins) {
                         if (!join.isLeft()) {
                             canRemoveJoin = false;
@@ -338,7 +338,7 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                             str = subSelect.getAlias().getName() + StringPool.DOT;
                         }
                         // 不区分大小写
-                        str = str.toLowerCase();
+                        str = str.toLowerCase(Locale.ROOT);
 
                         if (whereS.contains(str)) {
                             /* 如果 where 条件里包含使用 join 的表的字段作条件,就不移除 join */

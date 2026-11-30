@@ -19,6 +19,7 @@ import com.baomidou.mybatisplus.core.toolkit.StringPool;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.plugins.pagination.DialectModel;
 
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,7 +37,7 @@ public class SQLServer2005Dialect implements IDialect {
 
     public String getOrderByPart(String sql) {
         String order_by = "order by";
-        int lastIndex = sql.toLowerCase().lastIndexOf(order_by);
+        int lastIndex = sql.toLowerCase(Locale.ROOT).lastIndexOf(order_by);
         if (lastIndex == -1) {
             return StringPool.EMPTY;
         }
@@ -57,7 +58,7 @@ public class SQLServer2005Dialect implements IDialect {
         Matcher matcher = SELECT_PATTERN.matcher(originalSql);
         if (matcher.find()) {
             int index = matcher.end() - 1;
-            if (matcher.group().toLowerCase().contains("distinct")) {
+            if (matcher.group().toLowerCase(Locale.ROOT).contains("distinct")) {
                 distinctStr = "DISTINCT ";
             }
             sqlPartString = sqlPartString.substring(index);

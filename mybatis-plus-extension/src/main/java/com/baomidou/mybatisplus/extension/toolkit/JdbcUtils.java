@@ -26,6 +26,7 @@ import org.apache.ibatis.logging.LogFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -65,7 +66,7 @@ public class JdbcUtils {
      */
     public static DbType getDbType(String jdbcUrl) {
         Assert.isFalse(StringUtils.isBlank(jdbcUrl), "Error: The jdbcUrl is Null, Cannot read database type");
-        String url = jdbcUrl.toLowerCase();
+        String url = jdbcUrl.toLowerCase(Locale.ROOT);
         if (url.contains(":mysql:") || url.contains(":cobar:")) {
             return DbType.MYSQL;
         } else if (url.contains(":mariadb:")) {

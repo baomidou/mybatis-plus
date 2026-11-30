@@ -21,6 +21,8 @@ import net.sf.jsqlparser.statement.create.view.CreateView;
 import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 
+import java.util.Locale;
+
 /**
  * 处理本版本的动态表名 DDL 遍历。
  */
@@ -39,7 +41,7 @@ abstract class DynamicTableNameVisitor extends TablesNamesFinder<Void> {
     @Override
     public <S> Void visit(Drop drop, S context) {
         if (StringUtils.isNotBlank(drop.getType())) {
-            String type = drop.getType().toUpperCase();
+            String type = drop.getType().toUpperCase(Locale.ROOT);
             if ("TABLE".equals(type)) {
                 return super.visit(drop, context);
             }

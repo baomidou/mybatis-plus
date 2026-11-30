@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.generator.config.ConstVal;
 
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -54,7 +55,7 @@ public enum NamingStrategy {
         String tempName = name;
         // 大写数字下划线组成转为小写 , 允许混合模式转为小写
         if (StringUtils.isCapitalMode(name) || StringUtils.isMixedMode(name)) {
-            tempName = name.toLowerCase();
+            tempName = name.toLowerCase(Locale.ROOT);
         }
         StringBuilder result = new StringBuilder();
         // 用下划线将原始字符串分割
@@ -85,8 +86,8 @@ public enum NamingStrategy {
             return StringPool.EMPTY;
         }
         // 判断是否有匹配的前缀，然后截取前缀
-        return prefix.stream().filter(pf -> name.toLowerCase().startsWith(pf.toLowerCase())).findFirst()
-                .map(pf -> name.substring(pf.length())).orElse(name);
+        return prefix.stream().filter(pf -> name.toLowerCase(Locale.ROOT).startsWith(pf.toLowerCase(Locale.ROOT)))
+                .findFirst().map(pf -> name.substring(pf.length())).orElse(name);
     }
 
     /**
@@ -112,8 +113,8 @@ public enum NamingStrategy {
             return StringPool.EMPTY;
         }
         // 判断是否有匹配的后缀，然后截取后缀
-        return suffix.stream().filter(sf -> name.toLowerCase().endsWith(sf.toLowerCase())).findFirst()
-                .map(sf -> name.substring(0, name.length() - sf.length())).orElse(name);
+        return suffix.stream().filter(sf -> name.toLowerCase(Locale.ROOT).endsWith(sf.toLowerCase(Locale.ROOT)))
+                .findFirst().map(sf -> name.substring(0, name.length() - sf.length())).orElse(name);
     }
 
     /**
@@ -135,7 +136,7 @@ public enum NamingStrategy {
      */
     public static String capitalFirst(String name) {
         if (StringUtils.isNotBlank(name)) {
-            return name.substring(0, 1).toUpperCase() + name.substring(1);
+            return name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
         }
         return StringPool.EMPTY;
     }

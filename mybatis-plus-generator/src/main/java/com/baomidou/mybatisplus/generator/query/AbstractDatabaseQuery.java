@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -80,7 +81,7 @@ public abstract class AbstractDatabaseQuery implements IDatabaseQuery {
                     break;
                 }
                 //解决可能大小写不敏感的情况导致无法移除掉
-                notExistTables.remove(tabInfo.getName().toLowerCase());
+                notExistTables.remove(tabInfo.getName().toLowerCase(Locale.ROOT));
             }
             if (!notExistTables.isEmpty()) {
                 LOGGER.warn(

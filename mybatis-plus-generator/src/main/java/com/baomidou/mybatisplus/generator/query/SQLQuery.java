@@ -68,7 +68,7 @@ public class SQLQuery extends AbstractDatabaseQuery {
                     TableInfo tableInfo = new TableInfo(this.configBuilder, tableName);
                     String tableComment = result.getTableComment();
                     // 跳过视图
-                    if (!(strategyConfig.isSkipView() && tableComment.toUpperCase().contains("VIEW"))) {
+                    if (!(strategyConfig.isSkipView() && tableComment.toUpperCase(Locale.ROOT).contains("VIEW"))) {
                         tableInfo.setComment(tableComment);
                         if (isInclude && strategyConfig.matchIncludeTable(tableName)) {
                             includeTableList.add(tableInfo);
@@ -112,7 +112,7 @@ public class SQLQuery extends AbstractDatabaseQuery {
             dbQuery.execute(tableFieldsSql, result -> {
                 String columnName = result.getStringResult(dbQuery.fieldName());
                 TableField field = new TableField(this.configBuilder, columnName);
-                DatabaseMetaDataWrapper.Column columnInfo = columnsInfoMap.get(columnName.toLowerCase());
+                DatabaseMetaDataWrapper.Column columnInfo = columnsInfoMap.get(columnName.toLowerCase(Locale.ROOT));
                 // 设置字段的元数据信息
                 TableField.MetaInfo metaInfo = new TableField.MetaInfo(columnInfo, tableInfo);
                 // 避免多重主键设置，目前只取第一个找到ID，并放到list中的索引为0的位置

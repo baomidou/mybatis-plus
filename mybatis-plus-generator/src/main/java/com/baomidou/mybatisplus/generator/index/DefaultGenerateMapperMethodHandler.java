@@ -29,6 +29,7 @@ import com.baomidou.mybatisplus.generator.util.KotlinTypeUtils;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -105,7 +106,7 @@ public class DefaultGenerateMapperMethodHandler extends AbstractMapperMethodHand
                     if (columnConstant) {
                         baseWrapperBuilder.append("eq(ObjectUtils.isNotNull(").append(tableField.getPropertyName())
                                 .append(")").append(", ").append(entityName).append(".")
-                                .append(tableField.getName().toUpperCase());
+                                .append(tableField.getName().toUpperCase(Locale.ROOT));
                     } else {
                         baseWrapperBuilder.append("eq(ObjectUtils.isNotNull(").append(tableField.getPropertyName())
                                 .append(")").append(", ").append("\"").append(tableField.getColumnName()).append("\"");
@@ -113,7 +114,7 @@ public class DefaultGenerateMapperMethodHandler extends AbstractMapperMethodHand
                 } else {
                     if (columnConstant) {
                         baseWrapperBuilder.append("eq(").append(entityName).append(".")
-                                .append(tableField.getName().toUpperCase());
+                                .append(tableField.getName().toUpperCase(Locale.ROOT));
                     } else {
                         baseWrapperBuilder.append("eq(").append("\"").append(tableField.getColumnName()).append("\"");
                     }

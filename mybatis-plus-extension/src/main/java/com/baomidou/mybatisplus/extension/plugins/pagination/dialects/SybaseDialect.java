@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.DialectModel;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -45,7 +46,7 @@ public class SybaseDialect implements IDialect {
     public DialectModel buildPaginationSql(String originalSql, long offset, long limit) {
         int index = findMainFROM(originalSql);
         if (index == -1) {
-            index = originalSql.toUpperCase().indexOf(" FROM ");
+            index = originalSql.toUpperCase(Locale.ROOT).indexOf(" FROM ");
         }
         String sql = "select";
         if (hasTop) {
@@ -66,7 +67,7 @@ public class SybaseDialect implements IDialect {
      * @since 2022年6月15日 17:57:28
      */
     private int findMainFROM(String sql) {
-        String tempSql = sql.toUpperCase();
+        String tempSql = sql.toUpperCase(Locale.ROOT);
         tempSql = tempSql.replace("\n", " ").replace("\t", " ").replace("\r", " ");
         Matcher select_ = Pattern.compile("SELECT ").matcher(tempSql);
         Matcher from_ = Pattern.compile(" FROM ").matcher(tempSql);

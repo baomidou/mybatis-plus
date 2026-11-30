@@ -20,6 +20,7 @@ import com.baomidou.mybatisplus.core.toolkit.sql.StringEscape;
 import com.baomidou.mybatisplus.core.toolkit.support.BiIntFunction;
 
 import java.util.Collection;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -180,7 +181,7 @@ public final class StringUtils {
         if (isBlank(param)) {
             return StringPool.EMPTY;
         }
-        String temp = param.toLowerCase();
+        String temp = param.toLowerCase(Locale.ROOT);
         int len = temp.length();
         StringBuilder sb = new StringBuilder(len);
         for (int i = 0; i < len; i++) {
@@ -206,7 +207,7 @@ public final class StringUtils {
         if (isBlank(param)) {
             return StringPool.EMPTY;
         }
-        return param.substring(0, 1).toLowerCase() + param.substring(1);
+        return param.substring(0, 1).toLowerCase(Locale.ROOT) + param.substring(1);
     }
 
     /**
@@ -470,7 +471,7 @@ public final class StringUtils {
      */
     public static String prefixToLower(String rawString, int index) {
         StringBuilder field = new StringBuilder();
-        field.append(rawString.substring(0, index).toLowerCase());
+        field.append(rawString.substring(0, index).toLowerCase(Locale.ROOT));
         field.append(rawString.substring(index));
         return field.toString();
     }

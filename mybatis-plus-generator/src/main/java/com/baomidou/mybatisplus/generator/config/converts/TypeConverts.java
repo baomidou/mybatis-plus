@@ -21,6 +21,8 @@ import com.baomidou.mybatisplus.generator.config.converts.select.BranchBuilder;
 import com.baomidou.mybatisplus.generator.config.converts.select.Selector;
 import com.baomidou.mybatisplus.generator.config.rules.IColumnType;
 
+import java.util.Locale;
+
 /**
  * 该注册器负责注册并查询类型注册器
  *
@@ -75,7 +77,7 @@ public class TypeConverts {
      * @return 返回选择器
      */
     static Selector<String, IColumnType> use(String param) {
-        return new Selector<>(param.toLowerCase());
+        return new Selector<>(param.toLowerCase(Locale.ROOT));
     }
 
     /**

@@ -322,7 +322,7 @@ public class TableInfoHelper {
         }
         // 大写命名判断
         if (dbConfig.isCapitalMode()) {
-            tableName = tableName.toUpperCase();
+            tableName = tableName.toUpperCase(Locale.ROOT);
         } else {
             // 首字母小写
             tableName = StringUtils.firstToLowerCase(tableName);
@@ -533,7 +533,7 @@ public class TableInfoHelper {
             }
             // 全局大写命名
             if (dbConfig.isCapitalMode()) {
-                column = column.toUpperCase();
+                column = column.toUpperCase(Locale.ROOT);
             }
         }
         final Class<?> keyType = tableInfo.getReflector().getGetterType(property);
@@ -575,7 +575,7 @@ public class TableInfoHelper {
             }
             String column = property;
             if (dbConfig.isCapitalMode()) {
-                column = column.toUpperCase();
+                column = column.toUpperCase(Locale.ROOT);
             }
             final Class<?> keyType = tableInfo.getReflector().getGetterType(property);
             if (keyType.isPrimitive()) {

@@ -37,6 +37,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -269,7 +270,7 @@ public class TableField {
      */
     public String getCapitalName() {
         if (propertyName.length() == 1) {
-            return propertyName.toUpperCase();
+            return propertyName.toUpperCase(Locale.ROOT);
         }
         if (Character.isLowerCase(propertyName.charAt(1))) {
             return Character.toUpperCase(propertyName.charAt(0)) + propertyName.substring(1);

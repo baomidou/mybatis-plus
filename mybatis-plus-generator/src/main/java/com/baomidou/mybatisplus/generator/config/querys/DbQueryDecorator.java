@@ -33,6 +33,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -111,10 +112,10 @@ public class DbQueryDecorator extends AbstractDbQuery {
         if (DbType.KINGBASE_ES == dbType || DbType.DB2 == dbType) {
             tableFieldsSql = String.format(tableFieldsSql, this.schema, tableName);
         } else if (DbType.ORACLE == dbType || DbType.POLARDB == dbType) {
-            tableFieldsSql = String
-                    .format(tableFieldsSql.replace("#schema", this.schema), tableName, tableName.toUpperCase());
+            tableFieldsSql = String.format(
+                    tableFieldsSql.replace("#schema", this.schema), tableName, tableName.toUpperCase(Locale.ROOT));
         } else if (DbType.DM == dbType) {
-            tableName = tableName.toUpperCase();
+            tableName = tableName.toUpperCase(Locale.ROOT);
             tableFieldsSql = String.format(tableFieldsSql, this.schema, tableName);
         } else if (DbType.POSTGRE_SQL == dbType) {
             tableFieldsSql = String.format(tableFieldsSql, tableName, tableName, tableName, this.schema);

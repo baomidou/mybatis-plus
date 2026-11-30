@@ -195,7 +195,7 @@ public class TableInfo {
     }
 
     public String getEntityPath() {
-        return entityName.substring(0, 1).toLowerCase() + entityName.substring(1);
+        return entityName.substring(0, 1).toLowerCase(Locale.ROOT) + entityName.substring(1);
     }
 
     /**

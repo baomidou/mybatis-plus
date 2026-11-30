@@ -29,6 +29,7 @@ import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.type.*;
 
 import java.lang.reflect.Field;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -259,7 +260,7 @@ public class TableFieldInfo implements Constants {
             }
             if (dbConfig.isCapitalMode()) {
                 /* 开启字段全大写申明 */
-                column = column.toUpperCase();
+                column = column.toUpperCase(Locale.ROOT);
             }
             String columnFormat = dbConfig.getColumnFormat();
             if (StringUtils.isNotBlank(columnFormat)) {
@@ -350,7 +351,7 @@ public class TableFieldInfo implements Constants {
         }
         if (dbConfig.isCapitalMode()) {
             /* 开启字段全大写申明 */
-            column = column.toUpperCase();
+            column = column.toUpperCase(Locale.ROOT);
         }
 
         String columnFormat = dbConfig.getColumnFormat();
