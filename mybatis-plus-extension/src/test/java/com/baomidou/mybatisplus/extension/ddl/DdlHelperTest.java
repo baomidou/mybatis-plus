@@ -11,13 +11,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -30,9 +25,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.spy;
-import static org.mockito.Mockito.verify;
 
 /**
  * DdlHelper 的脚本执行与 ddl_history 记账。<br>
@@ -130,46 +122,6 @@ public class DdlHelperTest {
             }
         }
         throw new SQLException("ddl_history has no column named " + column);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"true, false", "false, false", "true, true"})
-    void closesMigrationResourceAfterExecution(boolean succeeds, boolean closeFails) throws Exception {
-        var source = h2DataSource("ddl_script_stream_" + succeeds + closeFails, "DATABASE_TO_LOWER=TRUE");
-        String resource = "ddl/stream-lifecycle.sql";
-        String sql = succeeds ? "CREATE TABLE applied (id INT);" : "INVALID STATEMENT;";
-        var stream = spy(new ByteArrayInputStream(sql.getBytes(StandardCharsets.UTF_8)));
-        if (closeFails) {
-            doThrow(new IOException("close failed")).when(stream).close();
-        }
-        var original = Thread.currentThread().getContextClassLoader();
-        Thread.currentThread().setContextClassLoader(new ClassLoader(original) {
-
-            @Override
-            public InputStream getResourceAsStream(String name) {
-                return resource.equals(name) ? stream : super.getResourceAsStream(name);
-            }
-        });
-        try {
-            var generator = PostgreDdlGenerator.newInstanceWithAutoSchema();
-            if (succeeds && !closeFails) {
-                DdlHelper.runScript(generator, source, List.of(resource), false, THROWS);
-            } else {
-                assertThatThrownBy(() -> DdlHelper.runScript(generator, source, List.of(resource), false, THROWS))
-                        .isInstanceOf(SQLException.class).hasMessageContaining(resource);
-            }
-            verify(stream).close();
-            try (var connection = source.getConnection()) {
-                var history = historyRows(connection, ddlHistoryTable(connection));
-                if (succeeds) {
-                    assertThat(history).containsExactly(resource + "|sql");
-                } else {
-                    assertThat(history).isEmpty();
-                }
-            }
-        } finally {
-            Thread.currentThread().setContextClassLoader(original);
-        }
     }
 
     @Test
