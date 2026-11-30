@@ -18,6 +18,7 @@ package com.baomidou.mybatisplus.extension.parser.cache;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -27,22 +28,46 @@ import java.util.function.Consumer;
  */
 public class ForySerialCaffeineJsqlParseCache extends AbstractCaffeineJsqlParseCache {
 
+    private final ForyFactory foryFactory;
+
     public ForySerialCaffeineJsqlParseCache(Cache<String, byte[]> cache) {
-        super(cache);
+        this(cache, ForyFactory.getForyFactory());
     }
 
     public ForySerialCaffeineJsqlParseCache(Consumer<Caffeine<Object, Object>> consumer) {
+        this(consumer, ForyFactory.getForyFactory());
+    }
+
+    /**
+     * 使用已有缓存和指定的 Fory 工厂。
+     *
+     * @param cache Caffeine 缓存
+     * @param foryFactory 用于序列化和反序列化的 Fory 工厂
+     */
+    public ForySerialCaffeineJsqlParseCache(Cache<String, byte[]> cache, ForyFactory foryFactory) {
+        super(cache);
+        this.foryFactory = Objects.requireNonNull(foryFactory, "foryFactory");
+    }
+
+    /**
+     * 使用自定义 Caffeine 配置创建缓存，并使用指定的 Fory 工厂。
+     *
+     * @param consumer Caffeine 构建器配置
+     * @param foryFactory 用于序列化和反序列化的 Fory 工厂
+     */
+    public ForySerialCaffeineJsqlParseCache(Consumer<Caffeine<Object, Object>> consumer, ForyFactory foryFactory) {
         super(consumer);
+        this.foryFactory = Objects.requireNonNull(foryFactory, "foryFactory");
     }
 
     @Override
     public byte[] serialize(Object obj) {
-        return ForyFactory.getForyFactory().serialize(obj);
+        return foryFactory.serialize(obj);
     }
 
     @Override
     public Object deserialize(String sql, byte[] bytes) {
-        return ForyFactory.getForyFactory().deserialize(bytes);
+        return foryFactory.deserialize(bytes);
     }
 
 }

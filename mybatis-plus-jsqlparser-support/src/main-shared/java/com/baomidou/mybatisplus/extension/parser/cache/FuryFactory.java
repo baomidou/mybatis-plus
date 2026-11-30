@@ -16,12 +16,14 @@
 package com.baomidou.mybatisplus.extension.parser.cache;
 
 import com.baomidou.mybatisplus.extension.parser.JsqlParserCacheTypes;
-
 import org.apache.fury.Fury;
 import org.apache.fury.ThreadSafeFury;
+import org.apache.fury.config.FuryBuilder;
+
+import java.util.function.Consumer;
 
 /**
- * Fury Factory.
+ * Fury 工厂，默认关闭序列化器代码生成。
  *
  * @author laokou
  * @deprecated 3.5.19 Apache Fury 已更名为 Apache Fory，将在未来版本中移除，请迁移至 {@link ForyFactory}。 注意：Fory 与 Fury 的序列化格式不兼容，Fory
@@ -32,11 +34,22 @@ public final class FuryFactory {
 
     private static final FuryFactory FACTORY = new FuryFactory();
 
-    private final ThreadSafeFury FURY = Fury.builder()
-            // 开启异步编译
-            .withAsyncCompilation(true).buildThreadSafeFury();
+    private final ThreadSafeFury FURY;
 
     public FuryFactory() {
+        this(builder -> {
+        });
+    }
+
+    /**
+     * 创建具有自定义 Fury 配置的工厂。
+     *
+     * @param customizer 在默认配置应用后、构建 Fury 实例前配置构建器
+     */
+    public FuryFactory(Consumer<FuryBuilder> customizer) {
+        FuryBuilder builder = Fury.builder().withAsyncCompilation(true).withCodegen(false);
+        customizer.accept(builder);
+        FURY = builder.buildThreadSafeFury();
         JsqlParserCacheTypes.registerFuryAndFory(FURY::register);
     }
 

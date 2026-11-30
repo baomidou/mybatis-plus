@@ -1,9 +1,12 @@
 package com.baomidou.mybatisplus.test.extension.parser.cache;
 
+import com.baomidou.mybatisplus.extension.parser.cache.ForyFactory;
 import com.baomidou.mybatisplus.extension.parser.cache.ForySerialCaffeineJsqlParseCache;
 import com.baomidou.mybatisplus.extension.parser.cache.FstSerialCaffeineJsqlParseCache;
+import com.baomidou.mybatisplus.extension.parser.cache.FuryFactory;
 import com.baomidou.mybatisplus.extension.parser.cache.FurySerialCaffeineJsqlParseCache;
 import com.baomidou.mybatisplus.extension.parser.cache.JsqlParseCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.Statement;
@@ -22,6 +25,13 @@ class ParserCacheSerializationTest {
     }
 
     @Test
+    void roundTripsStatementWithCustomForyFactory() throws JSQLParserException {
+        ForyFactory factory = new ForyFactory(builder -> builder.withCodegen(false));
+        assertRoundTrip(new ForySerialCaffeineJsqlParseCache(Caffeine.newBuilder().build(), factory));
+        assertRoundTrip(new ForySerialCaffeineJsqlParseCache(builder -> builder.maximumSize(10), factory));
+    }
+
+    @Test
     void roundTripsStatementWithFst() throws JSQLParserException {
         assertRoundTrip(new FstSerialCaffeineJsqlParseCache(builder -> {
         }));
@@ -32,6 +42,14 @@ class ParserCacheSerializationTest {
     void roundTripsStatementWithFury() throws JSQLParserException {
         assertRoundTrip(new FurySerialCaffeineJsqlParseCache(builder -> {
         }));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void roundTripsStatementWithCustomFuryFactory() throws JSQLParserException {
+        FuryFactory factory = new FuryFactory(builder -> builder.withCodegen(true));
+        assertRoundTrip(new FurySerialCaffeineJsqlParseCache(Caffeine.newBuilder().build(), factory));
+        assertRoundTrip(new FurySerialCaffeineJsqlParseCache(builder -> builder.maximumSize(10), factory));
     }
 
     private void assertRoundTrip(JsqlParseCache cache) throws JSQLParserException {

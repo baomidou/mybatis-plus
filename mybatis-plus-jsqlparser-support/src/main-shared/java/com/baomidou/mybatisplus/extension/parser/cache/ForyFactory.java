@@ -16,12 +16,14 @@
 package com.baomidou.mybatisplus.extension.parser.cache;
 
 import com.baomidou.mybatisplus.extension.parser.JsqlParserCacheTypes;
-
 import org.apache.fory.Fory;
 import org.apache.fory.ThreadSafeFory;
+import org.apache.fory.config.ForyBuilder;
+
+import java.util.function.Consumer;
 
 /**
- * Fory Factory.
+ * Fory 工厂，默认关闭序列化器代码生成。
  *
  * @author laokou
  */
@@ -29,13 +31,24 @@ public final class ForyFactory {
 
     private static final ForyFactory FACTORY = new ForyFactory();
 
-    private final ThreadSafeFory FORY = Fory.builder()
-            // Fory 1.x 默认跨语言模式,要求引用字段非空;JSqlParser AST 大量字段可为 null,需使用纯 Java 模式
-            .withXlang(false)
-            // 开启异步编译
-            .withAsyncCompilation(true).buildThreadSafeFory();
+    private final ThreadSafeFory FORY;
 
     public ForyFactory() {
+        this(builder -> {
+        });
+    }
+
+    /**
+     * 创建具有自定义 Fory 配置的工厂。
+     *
+     * @param customizer 在默认配置应用后、构建 Fory 实例前配置构建器
+     */
+    public ForyFactory(Consumer<ForyBuilder> customizer) {
+        ForyBuilder builder = Fory.builder()
+                // JSqlParser AST 大量字段可为 null，使用纯 Java 模式。
+                .withXlang(false).withAsyncCompilation(true).withCodegen(false);
+        customizer.accept(builder);
+        FORY = builder.buildThreadSafeFory();
         JsqlParserCacheTypes.registerFuryAndFory(FORY::register);
     }
 

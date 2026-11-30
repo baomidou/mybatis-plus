@@ -37,10 +37,29 @@ class SerialFactoryTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("sqls")
+    void shouldRoundTripStatementAcrossForyCodegenModes(String sql) throws JSQLParserException {
+        ForyFactory withCodegen = new ForyFactory(builder -> builder.withCodegen(true));
+        ForyFactory withoutCodegen = new ForyFactory(builder -> builder.withCodegen(false));
+        assertRoundTrip(sql, obj -> withoutCodegen.deserialize(withCodegen.serialize(obj)));
+        assertRoundTrip(sql, obj -> withCodegen.deserialize(withoutCodegen.serialize(obj)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sqls")
     @SuppressWarnings("deprecation")
     void shouldRoundTripStatementWithFury(String sql) throws JSQLParserException {
         FuryFactory factory = new FuryFactory();
         assertRoundTrip(sql, obj -> factory.deserialize(factory.serialize(obj)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("sqls")
+    @SuppressWarnings("deprecation")
+    void shouldRoundTripStatementAcrossFuryCodegenModes(String sql) throws JSQLParserException {
+        FuryFactory withCodegen = new FuryFactory(builder -> builder.withCodegen(true));
+        FuryFactory withoutCodegen = FuryFactory.getFuryFactory();
+        assertRoundTrip(sql, obj -> withoutCodegen.deserialize(withCodegen.serialize(obj)));
+        assertRoundTrip(sql, obj -> withCodegen.deserialize(withoutCodegen.serialize(obj)));
     }
 
     static Stream<String> sqls() {

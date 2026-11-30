@@ -18,6 +18,7 @@ package com.baomidou.mybatisplus.extension.parser.cache;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
 /**
@@ -30,22 +31,46 @@ import java.util.function.Consumer;
 @Deprecated
 public class FurySerialCaffeineJsqlParseCache extends AbstractCaffeineJsqlParseCache {
 
+    private final FuryFactory furyFactory;
+
     public FurySerialCaffeineJsqlParseCache(Cache<String, byte[]> cache) {
-        super(cache);
+        this(cache, FuryFactory.getFuryFactory());
     }
 
     public FurySerialCaffeineJsqlParseCache(Consumer<Caffeine<Object, Object>> consumer) {
+        this(consumer, FuryFactory.getFuryFactory());
+    }
+
+    /**
+     * 使用已有缓存和指定的 Fury 工厂。
+     *
+     * @param cache Caffeine 缓存
+     * @param furyFactory 用于序列化和反序列化的 Fury 工厂
+     */
+    public FurySerialCaffeineJsqlParseCache(Cache<String, byte[]> cache, FuryFactory furyFactory) {
+        super(cache);
+        this.furyFactory = Objects.requireNonNull(furyFactory, "furyFactory");
+    }
+
+    /**
+     * 使用自定义 Caffeine 配置创建缓存，并使用指定的 Fury 工厂。
+     *
+     * @param consumer Caffeine 构建器配置
+     * @param furyFactory 用于序列化和反序列化的 Fury 工厂
+     */
+    public FurySerialCaffeineJsqlParseCache(Consumer<Caffeine<Object, Object>> consumer, FuryFactory furyFactory) {
         super(consumer);
+        this.furyFactory = Objects.requireNonNull(furyFactory, "furyFactory");
     }
 
     @Override
     public byte[] serialize(Object obj) {
-        return FuryFactory.getFuryFactory().serialize(obj);
+        return furyFactory.serialize(obj);
     }
 
     @Override
     public Object deserialize(String sql, byte[] bytes) {
-        return FuryFactory.getFuryFactory().deserialize(bytes);
+        return furyFactory.deserialize(bytes);
     }
 
 }
