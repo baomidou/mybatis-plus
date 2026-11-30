@@ -58,6 +58,16 @@ class SqlRunnerTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Test
+    void keepsLiteralBracesInSqlWithoutArguments() {
+        var runner = SqlRunner.db();
+        String json = "{\"state\":\"ready\"}";
+        assertThat(runner.selectObj("select '{\"state\":\"ready\"}'")).isEqualTo(json);
+        assertThat(runner.selectObj("select '{}'")).isEqualTo("{}");
+        assertThat(runner.selectObj("select '\\{name}'")).isEqualTo("{name}");
+        assertThat(runner.selectObj("select {0}", json)).isEqualTo(json);
+    }
+
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM h2student");
