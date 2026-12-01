@@ -48,6 +48,9 @@ public final class TableNameParser {
     private static final String TOKEN_UPDATE = "update";
     private static final String TOKEN_CREATE = "create";
     private static final String TOKEN_INDEX = "index";
+    private static final String TOKEN_FOR = "for";
+    private static final String TOKEN_NO = "no";
+    private static final String TOKEN_KEY = "key";
 
     private static final String KEYWORD_JOIN = "join";
     private static final String KEYWORD_INTO = "into";
@@ -124,6 +127,9 @@ public final class TableNameParser {
                 } else if (isOnDuplicateKeyUpdate(current, index)) {
                     index = skipDuplicateKeyUpdateIndex(index);
                 } else if (concerned.contains(current.toLowerCase(Locale.ROOT))) {
+                    if (isSelectForUpdate(current, tokens, index - 1)) {
+                        continue;
+                    }
                     if (hasMoreTokens(tokens, index)) {
                         SqlToken next = tokens.get(index++);
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && IGNORE.equalsIgnoreCase(next.getValue())) {
@@ -249,6 +255,18 @@ public final class TableNameParser {
 
     private static boolean isFromToken(String currentToken) {
         return KEYWORD_FROM.equalsIgnoreCase(currentToken);
+    }
+
+    private static boolean isSelectForUpdate(String currentToken, List<SqlToken> tokens, int currentIndex) {
+        if (!TOKEN_UPDATE.equalsIgnoreCase(currentToken) || currentIndex == 0) {
+            return false;
+        }
+        if (TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())) {
+            return true;
+        }
+        return currentIndex >= 3 && TOKEN_KEY.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())
+                && TOKEN_NO.equalsIgnoreCase(tokens.get(currentIndex - 2).getValue())
+                && TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 3).getValue());
     }
 
     private int skipDuplicateKeyUpdateIndex(int index) {

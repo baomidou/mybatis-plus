@@ -48,5 +48,13 @@ class DynamicTableNameInnerInterceptorTest {
         origin = "SELECT t.* FROM t_user_real t left join entity e on e.id = t.id";
         assertThat(interceptor.changeTable(origin))
                 .isEqualTo("SELECT t.* FROM t_user_real_r t left join entity_r e on e.id = t.id");
+
+        // 锁子句不应被当成表名
+        origin = "SELECT * FROM t_user WHERE id = 1 FOR UPDATE NOWAIT";
+        assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM t_user_r WHERE id = 1 FOR UPDATE NOWAIT");
+
+        origin = "SELECT * FROM t_user WHERE id = 1 FOR NO KEY UPDATE SKIP LOCKED";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("SELECT * FROM t_user_r WHERE id = 1 FOR NO KEY UPDATE SKIP LOCKED");
     }
 }

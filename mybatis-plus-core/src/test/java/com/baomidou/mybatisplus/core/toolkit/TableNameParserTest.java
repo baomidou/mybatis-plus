@@ -396,8 +396,15 @@ public class TableNameParserTest {
 
     @Test
     void shouldParseTableFromSelectForUpdate() {
-        //TODO 暂时解决不能使用的问题,当碰到for update nowait这样的,后面的 nowait 会被当做成表但也不是很影响苗老板的动态表过滤.
         assertThat(new TableNameParser("select * from mp where id = 1 for update").tables()).isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("select * from mp where id = 1 for update nowait").tables())
+                .isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("select * from mp where id = 1 for update skip locked").tables())
+                .isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("select * from mp where id = 1 for update of mp nowait").tables())
+                .isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("select * from mp where id = 1 for no key update skip locked").tables())
+                .isEqualTo(asSet("mp"));
     }
 
     @Test
