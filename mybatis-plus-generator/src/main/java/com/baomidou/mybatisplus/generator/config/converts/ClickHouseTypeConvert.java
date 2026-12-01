@@ -21,6 +21,8 @@ import com.baomidou.mybatisplus.generator.config.rules.DbColumnType;
 import com.baomidou.mybatisplus.generator.config.rules.IColumnType;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Locale;
+
 import static com.baomidou.mybatisplus.generator.config.converts.TypeConverts.contains;
 import static com.baomidou.mybatisplus.generator.config.converts.TypeConverts.containsAny;
 import static com.baomidou.mybatisplus.generator.config.rules.DbColumnType.BIG_DECIMAL;
@@ -60,12 +62,27 @@ public class ClickHouseTypeConvert implements ITypeConvert {
 
     @Override
     public IColumnType processTypeConvert(@NotNull GlobalConfig globalConfig, @NotNull String fieldType) {
-        return TypeConverts.use(fieldType).test(containsAny(INTEGER_TYPE).then(INTEGER))
-                .test(containsAny(BIGINTEGER_TYPE).then(BIG_INTEGER))
-                .test(containsAny(BIGDECIMAL_TYPE).then(BIG_DECIMAL)).test(containsAny(LONG_TYPE).then(LONG))
-                .test(contains("float32").then(FLOAT)).test(contains("float64").then(DOUBLE))
-                .test(contains("map").then(MAP)).test(contains("array").then(OBJECT))
-                .test(containsAny("date", "datetime", "datetime64").then(t -> toDateType(globalConfig, fieldType)))
+        String type = fieldType.trim().toLowerCase(Locale.ROOT);
+        int open = type.indexOf('(');
+        if (open >= 0 && type.endsWith(")")) {
+            String name = type.substring(0, open).trim();
+            if ("nullable".equals(name) || "lowcardinality".equals(name)) {
+                return processTypeConvert(globalConfig, type.substring(open + 1, type.length() - 1));
+            }
+            if ("simpleaggregatefunction".equals(name)) {
+                int comma = type.indexOf(',', open + 1);
+                if (comma >= 0) {
+                    return processTypeConvert(globalConfig, type.substring(comma + 1, type.length() - 1));
+                }
+            }
+            type = name;
+        }
+        return TypeConverts.use(type).test(containsAny(BIGINTEGER_TYPE).then(BIG_INTEGER))
+                .test(containsAny(LONG_TYPE).then(LONG)).test(containsAny(INTEGER_TYPE).then(INTEGER))
+                .test(containsAny(BIGDECIMAL_TYPE).then(BIG_DECIMAL)).test(contains("float32").then(FLOAT))
+                .test(contains("float64").then(DOUBLE)).test(contains("map").then(MAP))
+                .test(contains("array").then(OBJECT))
+                .test(containsAny("date", "datetime", "datetime64").then(t -> toDateType(globalConfig, t)))
                 .test(containsAny(STRING_TYPE).then(STRING)).or(STRING);
     }
 
@@ -79,12 +96,12 @@ public class ClickHouseTypeConvert implements ITypeConvert {
     public static IColumnType toDateType(GlobalConfig config, String type) {
         switch (config.getDateType()) {
             case SQL_PACK :
-                if ("date".equals(type)) {
+                if ("date".equalsIgnoreCase(type) || "date32".equalsIgnoreCase(type)) {
                     return DbColumnType.DATE_SQL;
                 }
                 return DbColumnType.TIMESTAMP;
             case TIME_PACK :
-                if ("date".equals(type)) {
+                if ("date".equalsIgnoreCase(type) || "date32".equalsIgnoreCase(type)) {
                     return DbColumnType.LOCAL_DATE;
                 }
                 return DbColumnType.LOCAL_DATE_TIME;
