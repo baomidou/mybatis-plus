@@ -46,7 +46,7 @@ public class ConfigBuilder {
     /**
      * 数据库表信息
      */
-    private final List<TableInfo> tableInfoList = new ArrayList<>();
+    private List<TableInfo> tableInfoList;
 
     /**
      * 路径配置信息
@@ -172,12 +172,9 @@ public class ConfigBuilder {
     }
 
     @NotNull
-    public List<TableInfo> getTableInfoList() {
-        if (tableInfoList.isEmpty()) {
-            List<TableInfo> tableInfos = this.databaseQuery.queryTables();
-            if (!tableInfos.isEmpty()) {
-                this.tableInfoList.addAll(tableInfos);
-            }
+    public synchronized List<TableInfo> getTableInfoList() {
+        if (tableInfoList == null) {
+            tableInfoList = new ArrayList<>(databaseQuery.queryTables());
         }
         return tableInfoList;
     }
