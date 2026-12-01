@@ -15,6 +15,9 @@
  */
 package com.baomidou.mybatisplus.generator.config.querys;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
 /**
  * DB2 表数据查询
  *
@@ -60,7 +63,11 @@ public class DB2Query extends AbstractDbQuery {
 
     @Override
     public String fieldKey() {
-        return "IDENTITY";
+        return "KEYSEQ";
     }
 
+    @Override
+    public boolean isKeyIdentity(ResultSet results) throws SQLException {
+        return "Y".equals(results.getString("IDENTITY"));
+    }
 }
