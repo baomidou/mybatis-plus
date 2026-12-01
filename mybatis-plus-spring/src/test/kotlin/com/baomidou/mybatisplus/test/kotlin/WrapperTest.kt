@@ -62,4 +62,18 @@ class WrapperTest {
             )
         )
     }
+    @Test
+    fun usesCustomAliasInNestedQueryCondition() {
+        val query = KtQueryWrapper(User()).setParamAlias("filter").and { it.eq(User::name, "before") }
+        assertThat(query.sqlSegment).contains("#{filter.paramNameValuePairs.MPGENVAL1}")
+    }
+
+    @Test
+    fun usesCustomAliasInAssignmentsAndNestedUpdateCondition() {
+        val update = KtUpdateWrapper(User()).set(User::name, "after").setParamAlias("patch")
+            .and { it.eq(User::name, "before") }
+        assertThat(update.sqlSet).isEqualTo("username=#{patch.paramNameValuePairs.MPGENVAL1}")
+        assertThat(update.sqlSegment).contains("#{patch.paramNameValuePairs.MPGENVAL2}")
+        assertThat(update.paramNameValuePairs).containsEntry("MPGENVAL1", "after").containsEntry("MPGENVAL2", "before")
+    }
 }

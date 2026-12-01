@@ -102,6 +102,13 @@ open class KtUpdateWrapper<T : Any> : AbstractKtWrapper<T, KtUpdateWrapper<T>>, 
     override fun instance(): KtUpdateWrapper<T> {
         return KtUpdateWrapper(entity, paramNameSeq, paramNameValuePairs, columnMap,
             SharedString.emptyString(), SharedString.emptyString(), SharedString.emptyString())
+            .also { it.paramAlias = paramAlias }
+    }
+
+    override fun onParamAliasChanged(oldParamAlias: String, paramAlias: String) {
+        val oldPrefix = "#{" + oldParamAlias + Constants.WRAPPER_PARAM_MIDDLE
+        val newPrefix = "#{" + paramAlias + Constants.WRAPPER_PARAM_MIDDLE
+        sqlSet.replaceAll { it.replace(oldPrefix, newPrefix) }
     }
 
     override fun clear() {
