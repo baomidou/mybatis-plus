@@ -2,6 +2,7 @@ package com.baomidou.mybatisplus.generator.config.builder;
 
 import com.baomidou.mybatisplus.generator.config.DataSourceConfig;
 import com.baomidou.mybatisplus.generator.config.OutputFile;
+import com.baomidou.mybatisplus.generator.config.StrategyConfig;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -59,5 +60,14 @@ public class ConfigBuilderTest {
         assertThat(pathInfo).isNotEmpty();
         assertThat(pathInfo).hasSize(7);
         assertThat(pathInfo).containsKey(OutputFile.entity);
+    }
+    @Test
+    void reusesEmptyTableMetadata() {
+        var source = new DataSourceConfig.Builder("jdbc:h2:mem:empty_metadata", "sa", "").build();
+        var strategy = new StrategyConfig.Builder().addInclude("missing_table").build();
+        var config = new ConfigBuilder(null, source, strategy, null, null, null);
+
+        assertThat(config.getTableInfoList()).isEmpty();
+        assertThat(config.getTableInfoList()).isEmpty();
     }
 }
