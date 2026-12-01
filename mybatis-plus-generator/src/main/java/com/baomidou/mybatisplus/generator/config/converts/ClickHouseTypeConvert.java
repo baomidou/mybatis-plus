@@ -62,28 +62,33 @@ public class ClickHouseTypeConvert implements ITypeConvert {
 
     @Override
     public IColumnType processTypeConvert(@NotNull GlobalConfig globalConfig, @NotNull String fieldType) {
-        String type = fieldType.trim().toLowerCase(Locale.ROOT);
-        int open = type.indexOf('(');
-        if (open >= 0 && type.endsWith(")")) {
-            String name = type.substring(0, open).trim();
-            if ("nullable".equals(name) || "lowcardinality".equals(name)) {
-                return processTypeConvert(globalConfig, type.substring(open + 1, type.length() - 1));
-            }
-            if ("simpleaggregatefunction".equals(name)) {
-                int comma = type.indexOf(',', open + 1);
-                if (comma >= 0) {
-                    return processTypeConvert(globalConfig, type.substring(comma + 1, type.length() - 1));
-                }
-            }
-            type = name;
-        }
-        return TypeConverts.use(type).test(containsAny(BIGINTEGER_TYPE).then(BIG_INTEGER))
+        return TypeConverts.use(baseType(fieldType)).test(containsAny(BIGINTEGER_TYPE).then(BIG_INTEGER))
                 .test(containsAny(LONG_TYPE).then(LONG)).test(containsAny(INTEGER_TYPE).then(INTEGER))
                 .test(containsAny(BIGDECIMAL_TYPE).then(BIG_DECIMAL)).test(contains("float32").then(FLOAT))
                 .test(contains("float64").then(DOUBLE)).test(contains("map").then(MAP))
                 .test(contains("array").then(OBJECT))
                 .test(containsAny("date", "datetime", "datetime64").then(t -> toDateType(globalConfig, t)))
                 .test(containsAny(STRING_TYPE).then(STRING)).or(STRING);
+    }
+
+    private String baseType(String declaration) {
+        String type = declaration.trim();
+        int open = type.indexOf('(');
+        if (open < 0 || !type.endsWith(")")) {
+            return type;
+        }
+
+        String name = type.substring(0, open).trim();
+        switch (name.toLowerCase(Locale.ROOT)) {
+            case "nullable" :
+            case "lowcardinality" :
+                return baseType(type.substring(open + 1, type.length() - 1));
+            case "simpleaggregatefunction" :
+                int comma = type.indexOf(',', open + 1);
+                return comma < 0 ? name : baseType(type.substring(comma + 1, type.length() - 1));
+            default :
+                return name;
+        }
     }
 
     /**
