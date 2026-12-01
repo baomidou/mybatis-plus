@@ -266,8 +266,16 @@ public final class TableNameParser {
     private static void processFromToken(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
         while (hasMoreTokens(tokens, index)) {
             SqlToken sqlToken = tokens.get(index++);
-            visitNameToken(sqlToken, visitor);
-            if (StringPool.LEFT_BRACKET.equals(sqlToken.getValue()) || !hasMoreTokens(tokens, index)) {
+            if (StringPool.LEFT_BRACKET.equals(sqlToken.getValue())) {
+                // 跳过派生表括号，继续解析外层 FROM 的后续逗号表项
+                index = skipParenthesized(tokens, index - 1);
+            } else if (hasMoreTokens(tokens, index) && StringPool.LEFT_BRACKET.equals(tokens.get(index).getValue())) {
+                // 表值函数（如 json_each(...)）不作为表名上报，跳过参数括号后继续解析后续表项
+                index = skipParenthesized(tokens, index);
+            } else {
+                visitNameToken(sqlToken, visitor);
+            }
+            if (!hasMoreTokens(tokens, index)) {
                 return;
             }
 
@@ -292,6 +300,23 @@ public final class TableNameParser {
             }
             return;
         }
+    }
+
+    private static int skipParenthesized(List<SqlToken> tokens, int openBracketIndex) {
+        int depth = 0;
+        int index = openBracketIndex;
+        while (hasMoreTokens(tokens, index)) {
+            String value = tokens.get(index++).getValue();
+            if (StringPool.LEFT_BRACKET.equals(value)) {
+                depth++;
+            } else if (StringPool.RIGHT_BRACKET.equals(value)) {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return index;
     }
 
     private static boolean shouldProcessMultipleTables(final String nextToken) {

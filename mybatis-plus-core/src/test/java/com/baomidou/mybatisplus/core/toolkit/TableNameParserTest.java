@@ -475,6 +475,24 @@ public class TableNameParserTest {
     }
 
     @Test
+    void shouldParseOuterTablesAfterDerivedTable() {
+        String sql1 = "SELECT * FROM (SELECT * FROM table1), table2";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("table1", "table2"));
+
+        String sql2 = "SELECT * FROM (SELECT * FROM table1) AS sub, table2 AS t2";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldIgnoreTableValuedFunctionsInFromClause() {
+        String sql1 = "SELECT u.id, j.value FROM t_user AS u, json_each(u.tags) AS j";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("t_user"));
+
+        String sql2 = "SELECT u.id, j.value, o.id FROM json_each(u.tags) AS j, t_user AS u, t_order o";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("t_user", "t_order"));
+    }
+
+    @Test
     void shouldReturnEmptyForBlankOrCommentOnlySql() {
         assertThat(new TableNameParser("").tables()).isEmpty();
         assertThat(new TableNameParser("   ").tables()).isEmpty();
