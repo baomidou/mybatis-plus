@@ -185,8 +185,7 @@ public class MybatisParameterHandler extends DefaultParameterHandler {
         } else if (parameterObject instanceof Map) {
             Collection<Object> parameters = new ArrayList<>();
             Map<String, Object> parameterMap = (Map) parameterObject;
-            // 同一个实参可能对应多个参数名，按引用去重，不能合并 equals 相等的独立对象。
-            Set<Object> objectSet = Collections.newSetFromMap(new IdentityHashMap<>());
+            Set<Object> objectSet = Collections.newSetFromMap(new IdentityHashMap<>(parameterMap.size()));
             parameterMap.forEach((k, v) -> {
                 if (objectSet.add(v)) {
                     Collection<Object> collection = toCollection(v);

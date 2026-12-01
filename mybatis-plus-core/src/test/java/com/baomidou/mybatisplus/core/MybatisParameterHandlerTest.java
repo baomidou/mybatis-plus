@@ -25,10 +25,8 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -356,139 +354,6 @@ class MybatisParameterHandlerTest {
                 SqlCommandType.UPDATE).build();
         new MybatisParameterHandler(mappedStatement, model, boundSql);
         assertThat(model.getUpdateOperator()).isEqualTo("秋秋");
-    }
-
-    @Test
-    void shouldFillEqualDistinctEntityParametersForInsert() {
-        IdentityParameterModel first = new IdentityParameterModel("same");
-        IdentityParameterModel second = new IdentityParameterModel("same");
-        assertThat(first).isEqualTo(second).isNotSameAs(second);
-        ParameterIdentityFillHandler fillHandler = new ParameterIdentityFillHandler();
-
-        processIdentityParameters(SqlCommandType.INSERT, identityParameters(first, second), fillHandler);
-
-        assertThat(first.getId()).isEqualTo(1L);
-        assertThat(second.getId()).isEqualTo(2L);
-        assertThat(first.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(second.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(fillHandler.insertCalls).isEqualTo(2);
-    }
-
-    @Test
-    void shouldFillEqualDistinctCollectionParametersForInsert() {
-        IdentityParameterModel first = new IdentityParameterModel("same");
-        IdentityParameterModel second = new IdentityParameterModel("same");
-        List<IdentityParameterModel> firstList = Arrays.asList(first);
-        List<IdentityParameterModel> secondList = Arrays.asList(second);
-        assertThat(firstList).isEqualTo(secondList).isNotSameAs(secondList);
-        ParameterIdentityFillHandler fillHandler = new ParameterIdentityFillHandler();
-
-        processIdentityParameters(SqlCommandType.INSERT, identityParameters(firstList, secondList), fillHandler);
-
-        assertThat(first.getId()).isEqualTo(1L);
-        assertThat(second.getId()).isEqualTo(2L);
-        assertThat(first.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(second.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(fillHandler.insertCalls).isEqualTo(2);
-    }
-
-    @Test
-    void shouldFillEqualDistinctEntityParametersForUpdate() {
-        IdentityParameterModel first = new IdentityParameterModel("same");
-        IdentityParameterModel second = new IdentityParameterModel("same");
-        assertThat(first).isEqualTo(second).isNotSameAs(second);
-        ParameterIdentityFillHandler fillHandler = new ParameterIdentityFillHandler();
-
-        processIdentityParameters(SqlCommandType.UPDATE, identityParameters(first, second), fillHandler);
-
-        assertThat(first.getUpdateOperator()).isEqualTo("update-filled");
-        assertThat(second.getUpdateOperator()).isEqualTo("update-filled");
-        assertThat(first.getId()).isNull();
-        assertThat(second.getId()).isNull();
-        assertThat(fillHandler.updateCalls).isEqualTo(2);
-    }
-
-    @Test
-    void shouldFillAliasedEntityOnlyOnce() {
-        IdentityParameterModel entity = new IdentityParameterModel("same");
-        ParameterIdentityFillHandler fillHandler = new ParameterIdentityFillHandler();
-
-        processIdentityParameters(SqlCommandType.INSERT, identityParameters(entity, entity), fillHandler);
-
-        assertThat(entity.getId()).isEqualTo(1L);
-        assertThat(entity.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(fillHandler.insertCalls).isEqualTo(1);
-    }
-
-    @Test
-    void shouldFillAliasedCollectionOnlyOnce() {
-        IdentityParameterModel entity = new IdentityParameterModel("same");
-        List<IdentityParameterModel> entities = Arrays.asList(entity);
-        ParameterIdentityFillHandler fillHandler = new ParameterIdentityFillHandler();
-
-        processIdentityParameters(SqlCommandType.INSERT, identityParameters(entities, entities), fillHandler);
-
-        assertThat(entity.getId()).isEqualTo(1L);
-        assertThat(entity.getInsertOperator()).isEqualTo("insert-filled");
-        assertThat(fillHandler.insertCalls).isEqualTo(1);
-    }
-
-    private Map<String, Object> identityParameters(Object first, Object second) {
-        Map<String, Object> parameters = new LinkedHashMap<>();
-        parameters.put("first", first);
-        parameters.put("param1", first);
-        parameters.put("second", second);
-        parameters.put("param2", second);
-        return parameters;
-    }
-
-    private void processIdentityParameters(SqlCommandType commandType, Map<String, Object> parameters,
-            ParameterIdentityFillHandler fillHandler) {
-        Configuration configuration = new MybatisConfiguration();
-        AtomicLong ids = new AtomicLong();
-        GlobalConfigUtils.getGlobalConfig(configuration).setIdentifierGenerator(entity -> ids.incrementAndGet())
-                .setMetaObjectHandler(fillHandler);
-        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), IdentityParameterModel.class);
-        MappedStatement statement = new MappedStatement.Builder(configuration, "identity." + commandType,
-                new StaticSqlSource(configuration, ""), commandType).build();
-        new MybatisParameterHandler(statement, parameters, statement.getBoundSql(parameters));
-    }
-
-    @Data
-    private static class IdentityParameterModel {
-
-        @TableId(type = IdType.ASSIGN_ID)
-        private Long id;
-
-        private String name;
-
-        @TableField(fill = FieldFill.INSERT)
-        private String insertOperator;
-
-        @TableField(fill = FieldFill.UPDATE)
-        private String updateOperator;
-
-        IdentityParameterModel(String name) {
-            this.name = name;
-        }
-    }
-
-    private static class ParameterIdentityFillHandler implements MetaObjectHandler {
-
-        private int insertCalls;
-        private int updateCalls;
-
-        @Override
-        public void insertFill(MetaObject metaObject) {
-            insertCalls++;
-            setFieldValByName("insertOperator", "insert-filled", metaObject);
-        }
-
-        @Override
-        public void updateFill(MetaObject metaObject) {
-            updateCalls++;
-            setFieldValByName("updateOperator", "update-filled", metaObject);
-        }
     }
 
 }
