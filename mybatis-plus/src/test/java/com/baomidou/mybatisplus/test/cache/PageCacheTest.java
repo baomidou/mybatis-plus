@@ -15,6 +15,7 @@ import org.apache.ibatis.cache.Cache;
 import org.apache.ibatis.executor.result.DefaultResultHandler;
 import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -107,6 +108,16 @@ class PageCacheTest extends DbTestSupport<PageCacheTest.PageCacheMapper> {
         assertThat(secondPage.getRecords()).isEmpty();
     }
 
+    @Test
+    void appliesRowBoundsOnlyToDataRows() {
+        doTest(mapper -> {
+            Page<?> page = new Page<>(1, 3);
+            List<Long> ids = mapper.pageIds(page, new RowBounds(1, 1));
+            assertThat(page.getTotal()).isEqualTo(5);
+            assertThat(ids).containsExactly(2L);
+        });
+    }
+
     @Override
     protected List<Interceptor> interceptors() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
@@ -144,6 +155,9 @@ class PageCacheTest extends DbTestSupport<PageCacheTest.PageCacheMapper> {
 
         @Select("<script>select * from page_cache where <if test=\"tj.name\">name is not null</if></script>")
         Page<PageCache> otherPage(Page<?> page, PageCacheTest.Tj tj);
+
+        @Select("select id from page_cache order by id")
+        List<Long> pageIds(Page<?> page, RowBounds bounds);
 
         @ResultType(PageCache.class)
         @Select("<script>select * from page_cache where <if test=\"tj.name\">name is not null</if></script>")

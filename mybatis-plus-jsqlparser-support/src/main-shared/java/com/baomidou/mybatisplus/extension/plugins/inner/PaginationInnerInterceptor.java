@@ -132,8 +132,8 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
             PluginUtils.setAdditionalParameter(countSql, mpBoundSql.additionalParameters());
         }
 
-        CacheKey cacheKey = executor.createCacheKey(countMs, parameter, rowBounds, countSql);
-        List<Object> result = executor.query(countMs, parameter, rowBounds, resultHandler, cacheKey, countSql);
+        CacheKey cacheKey = executor.createCacheKey(countMs, parameter, RowBounds.DEFAULT, countSql);
+        List<Object> result = executor.query(countMs, parameter, RowBounds.DEFAULT, resultHandler, cacheKey, countSql);
         long total = 0;
         if (CollectionUtils.isNotEmpty(result)) {
             // 个别数据库 count 没数据不会返回 0
