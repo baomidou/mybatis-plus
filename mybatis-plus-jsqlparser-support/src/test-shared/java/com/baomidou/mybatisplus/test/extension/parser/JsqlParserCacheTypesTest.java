@@ -16,9 +16,11 @@
 package com.baomidou.mybatisplus.test.extension.parser;
 
 import com.baomidou.mybatisplus.extension.parser.JsqlParserCacheTypes;
+import com.baomidou.mybatisplus.extension.parser.cache.JdkSerialCaffeineJsqlParseCache;
 import io.github.classgraph.ClassGraph;
 import io.github.classgraph.ClassInfo;
 import io.github.classgraph.ScanResult;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -61,5 +63,17 @@ class JsqlParserCacheTypesTest {
         }
         assertThat(registered).doesNotHaveDuplicates();
         assertThat(registered.stream().map(Class::getName).collect(Collectors.toSet())).isEqualTo(expected);
+    }
+    @Test
+    void keepsSingleAndMultiStatementEntriesForTheSameSql() throws Exception {
+        var cache = new JdkSerialCaffeineJsqlParseCache(builder -> builder.maximumSize(8));
+        String sql = "SELECT 1";
+        var statement = CCJSqlParserUtil.parse(sql);
+        var statements = CCJSqlParserUtil.parseStatements(sql);
+        cache.putStatement(sql, statement);
+        assertThat(cache.getStatements(sql)).isNull();
+        cache.putStatements(sql, statements);
+        assertThat(cache.getStatement(sql)).isInstanceOf(statement.getClass());
+        assertThat(cache.getStatements(sql).toString()).isEqualTo(statements.toString());
     }
 }

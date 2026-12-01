@@ -35,6 +35,9 @@ import java.util.function.Consumer;
  */
 public abstract class AbstractCaffeineJsqlParseCache implements JsqlParseCache {
 
+    private static final String SINGLE_KEY_PREFIX = "single:";
+    private static final String MULTI_KEY_PREFIX = "multi:";
+
     protected final Log logger = LogFactory.getLog(this.getClass());
     protected final Cache<String, byte[]> cache;
     @Setter
@@ -59,7 +62,7 @@ public abstract class AbstractCaffeineJsqlParseCache implements JsqlParseCache {
 
     @Override
     public void putStatements(String sql, Statements value) {
-        this.put(sql, value);
+        putEntry(MULTI_KEY_PREFIX + sql, value);
     }
 
     @Override
@@ -69,7 +72,7 @@ public abstract class AbstractCaffeineJsqlParseCache implements JsqlParseCache {
 
     @Override
     public Statements getStatements(String sql) {
-        return this.get(sql);
+        return get(sql, MULTI_KEY_PREFIX + sql);
     }
 
     /**
@@ -78,14 +81,18 @@ public abstract class AbstractCaffeineJsqlParseCache implements JsqlParseCache {
      * @param sql 执行 SQL
      * @return 返回泛型对象
      */
-    @SuppressWarnings("unchecked")
     protected <T> T get(String sql) {
-        byte[] bytes = cache.getIfPresent(sql);
+        return get(sql, SINGLE_KEY_PREFIX + sql);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T get(String sql, String cacheKey) {
+        byte[] bytes = cache.getIfPresent(cacheKey);
         if (null != bytes) {
             try {
                 return (T) deserialize(sql, bytes);
             } catch (Exception e) {
-                cache.invalidate(sql);
+                cache.invalidate(cacheKey);
                 logger.error("deserialize error", e);
             }
         }
@@ -99,15 +106,19 @@ public abstract class AbstractCaffeineJsqlParseCache implements JsqlParseCache {
      * @param value 解析对象
      */
     protected void put(String sql, Object value) {
+        putEntry(SINGLE_KEY_PREFIX + sql, value);
+    }
+
+    private void putEntry(String cacheKey, Object value) {
         final byte[] serialVal = serialize(value);
         if (async) {
             if (executor != null) {
-                CompletableFuture.runAsync(() -> cache.put(sql, serialVal), executor);
+                CompletableFuture.runAsync(() -> cache.put(cacheKey, serialVal), executor);
             } else {
-                CompletableFuture.runAsync(() -> cache.put(sql, serialVal));
+                CompletableFuture.runAsync(() -> cache.put(cacheKey, serialVal));
             }
         } else {
-            cache.put(sql, serialVal);
+            cache.put(cacheKey, serialVal);
         }
     }
 
