@@ -277,16 +277,30 @@ public class DatabaseMetaDataWrapper {
         private final String ascOrDesc;
 
         /** 索引基数，可能是驱动返回的估算值。 */
-        private final int cardinality;
+        private final long cardinality;
 
         private final int ordinalPosition;
+
+        /**
+         * 以 int 返回索引基数。
+         *
+         * @throws ArithmeticException 基数超出 int 范围，请使用 {@link #getCardinalityAsLong()}
+         */
+        public int getCardinality() {
+            return Math.toIntExact(cardinality);
+        }
+
+        /** 返回 JDBC 元数据中的完整索引基数。 */
+        public long getCardinalityAsLong() {
+            return cardinality;
+        }
 
         public Index(ResultSet resultSet) throws SQLException {
             this.unique = !resultSet.getBoolean("NON_UNIQUE");
             this.name = resultSet.getString("INDEX_NAME");
             this.columnName = resultSet.getString("COLUMN_NAME");
             this.ascOrDesc = resultSet.getString("ASC_OR_DESC");
-            this.cardinality = resultSet.getInt("CARDINALITY");
+            this.cardinality = resultSet.getLong("CARDINALITY");
             this.ordinalPosition = resultSet.getInt("ORDINAL_POSITION");
         }
 

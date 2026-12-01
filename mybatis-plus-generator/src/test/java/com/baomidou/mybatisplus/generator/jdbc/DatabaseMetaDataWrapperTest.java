@@ -70,4 +70,16 @@ public class DatabaseMetaDataWrapperTest {
         assertThat(name.getJdbcType()).isEqualTo(JdbcType.VARCHAR);
     }
 
+    @Test
+    void readsIndexesWhoseCardinalityExceedsIntegerRange() throws SQLException {
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:large_index");
+                var statement = connection.createStatement();
+                var row = statement.executeQuery(
+                        "SELECT FALSE AS non_unique, 'uq_code' AS index_name,"
+                                + " 'code' AS column_name, 'A' AS asc_or_desc, 3000000000 AS cardinality, 1 AS ordinal_position")) {
+            assertThat(row.next()).isTrue();
+            var index = new DatabaseMetaDataWrapper.Index(row);
+            assertThat(index).extracting("columnName", "cardinalityAsLong").containsExactly("code", 3_000_000_000L);
+        }
+    }
 }
