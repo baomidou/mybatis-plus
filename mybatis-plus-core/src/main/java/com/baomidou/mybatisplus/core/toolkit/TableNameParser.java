@@ -43,6 +43,7 @@ public final class TableNameParser {
     private static final String TOKEN_SET = "set";
     private static final String TOKEN_OF = "of";
     private static final String TOKEN_DUAL = "dual";
+    private static final String TOKEN_AS = "as";
     private static final String IGNORE = "ignore";
     private static final String TOKEN_DELETE = "delete";
     private static final String TOKEN_UPDATE = "update";
@@ -103,6 +104,9 @@ public final class TableNameParser {
      * @param visitor 访问者
      */
     public void accept(TableNameVisitor visitor) {
+        if (tokens.isEmpty()) {
+            return;
+        }
         int index = 0;
         String first = tokens.get(index).getValue();
         if (isOracleSpecialDelete(first, tokens, index)) {
@@ -127,6 +131,9 @@ public final class TableNameParser {
                     if (hasMoreTokens(tokens, index)) {
                         SqlToken next = tokens.get(index++);
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && IGNORE.equalsIgnoreCase(next.getValue())) {
+                            if (!hasMoreTokens(tokens, index)) {
+                                break;
+                            }
                             next = tokens.get(index++);
                         }
                         visitNameToken(next, visitor);
@@ -257,53 +264,33 @@ public final class TableNameParser {
     }
 
     private static void processFromToken(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
-        SqlToken sqlToken = tokens.get(index++);
-        visitNameToken(sqlToken, visitor);
-
-        String next = null;
-        if (hasMoreTokens(tokens, index)) {
-            next = tokens.get(index++).getValue();
-        }
-
-        if (shouldProcessMultipleTables(next)) {
-            processNonAliasedMultiTables(tokens, index, next, visitor);
-        } else {
-            processAliasedMultiTables(tokens, index, sqlToken, visitor);
-        }
-    }
-
-    private static void processNonAliasedMultiTables(List<SqlToken> tokens, int index, String nextToken,
-            TableNameVisitor visitor) {
-        while (nextToken.equals(StringPool.COMMA)) {
-            visitNameToken(tokens.get(index++), visitor);
-            if (hasMoreTokens(tokens, index)) {
-                nextToken = tokens.get(index++).getValue();
-            } else {
-                break;
+        while (hasMoreTokens(tokens, index)) {
+            SqlToken sqlToken = tokens.get(index++);
+            visitNameToken(sqlToken, visitor);
+            if (StringPool.LEFT_BRACKET.equals(sqlToken.getValue()) || !hasMoreTokens(tokens, index)) {
+                return;
             }
-        }
-    }
 
-    private static void processAliasedMultiTables(List<SqlToken> tokens, int index, SqlToken current,
-            TableNameVisitor visitor) {
-        String nextNextToken = null;
-        if (hasMoreTokens(tokens, index)) {
-            nextNextToken = tokens.get(index++).getValue();
-        }
-
-        if (shouldProcessMultipleTables(nextNextToken)) {
-            while (hasMoreTokens(tokens, index) && nextNextToken.equals(StringPool.COMMA)) {
-                if (hasMoreTokens(tokens, index)) {
-                    current = tokens.get(index++);
-                }
-                if (hasMoreTokens(tokens, index)) {
-                    index++;
-                }
-                if (hasMoreTokens(tokens, index)) {
-                    nextNextToken = tokens.get(index++).getValue();
-                }
-                visitNameToken(current, visitor);
+            String next = tokens.get(index).getValue();
+            if (shouldProcessMultipleTables(next)) {
+                index++;
+                continue;
             }
+            if (StringPool.RIGHT_BRACKET.equals(next)) {
+                return;
+            }
+            if (TOKEN_AS.equalsIgnoreCase(next)) {
+                if (hasMoreTokens(tokens, index + 2) && shouldProcessMultipleTables(tokens.get(index + 2).getValue())) {
+                    index += 3;
+                    continue;
+                }
+                return;
+            }
+            if (hasMoreTokens(tokens, index + 1) && shouldProcessMultipleTables(tokens.get(index + 1).getValue())) {
+                index += 2;
+                continue;
+            }
+            return;
         }
     }
 

@@ -450,6 +450,37 @@ public class TableNameParserTest {
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1"));
     }
 
+    @Test
+    void shouldParseMultiTablesWithAsAliases() {
+        String sql = "SELECT t1.id, t2.name FROM table1 AS t1, table2 as t2 WHERE t1.id = t2.id";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldParseMultiTablesWithMixedAliases() {
+        String sql1 = "SELECT * FROM table1, table2 t2, table3 AS t3 WHERE table1.id = t2.id";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+
+        String sql2 = "SELECT * FROM table1 t1, table2, table3 WHERE t1.id = table2.id";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+
+        String sql3 = "SELECT * FROM table1 AS t1, table2 t2, table3 WHERE t1.id = t2.id";
+        assertThat(new TableNameParser(sql3).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+    }
+
+    @Test
+    void shouldNotTreatClosingParenBeforeCommaAsAlias() {
+        String sql = "WITH cte1 AS (SELECT * FROM table1), cte2 AS (SELECT * FROM table2) SELECT * FROM cte1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2", "cte1"));
+    }
+
+    @Test
+    void shouldReturnEmptyForBlankOrCommentOnlySql() {
+        assertThat(new TableNameParser("").tables()).isEmpty();
+        assertThat(new TableNameParser("   ").tables()).isEmpty();
+        assertThat(new TableNameParser("-- only a comment").tables()).isEmpty();
+    }
+
     private static Collection<String> asSet(String... a) {
         Set<String> result = new HashSet<>();
         Collections.addAll(result, a);
