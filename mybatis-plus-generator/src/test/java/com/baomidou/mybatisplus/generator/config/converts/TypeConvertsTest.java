@@ -34,4 +34,13 @@ public class TypeConvertsTest {
         assertThat(TypeConverts.getTypeConvert(DbType.GAUSS_DB)).isInstanceOf(GaussDBSqlTypeConvert.class);
     }
 
+    @Test
+    void retainsTheJdbcIntervalValueInGeneratedProperties() {
+        var config = new GlobalConfig.Builder().build();
+        var convert = PostgreSqlTypeConvert.INSTANCE;
+        for (String declaration : new String[]{"interval", "interval day to second(3)", "interval year to month"}) {
+            assertThat(convert.processTypeConvert(config, declaration)).isEqualTo(DbColumnType.OBJECT);
+        }
+        assertThat(convert.processTypeConvert(config, "integer")).isEqualTo(DbColumnType.INTEGER);
+    }
 }

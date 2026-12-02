@@ -42,6 +42,7 @@ import static com.baomidou.mybatisplus.generator.config.rules.DbColumnType.STRIN
  */
 public class PostgreSqlTypeConvert implements ITypeConvert {
 
+    private static final Pattern INTERVAL_TYPE = Pattern.compile("interval(?:[ (].*)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOCAL_TIME_TYPE = Pattern.compile("time(?:\\(\\d+\\))?(?: without time zone)?");
 
     public static final PostgreSqlTypeConvert INSTANCE = new PostgreSqlTypeConvert();
@@ -51,6 +52,10 @@ public class PostgreSqlTypeConvert implements ITypeConvert {
      */
     @Override
     public IColumnType processTypeConvert(@NotNull GlobalConfig config, @NotNull String fieldType) {
+        if (INTERVAL_TYPE.matcher(fieldType).matches()) {
+            // 保留 pgJDBC 的 PGInterval，使读回的值可以直接绑定回 interval 列。
+            return DbColumnType.OBJECT;
+        }
         return TypeConverts.use(fieldType).test(containsAny("char", "text", "json", "enum").then(STRING))
                 .test(contains("bigint").then(LONG)).test(contains("int").then(INTEGER))
                 .test(containsAny("date", "time").then(t -> toDateType(config, t))).test(contains("bit").then(BOOLEAN))
