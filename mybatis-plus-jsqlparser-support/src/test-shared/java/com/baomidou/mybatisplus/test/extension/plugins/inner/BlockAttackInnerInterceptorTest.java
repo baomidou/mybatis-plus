@@ -316,6 +316,42 @@ class BlockAttackInnerInterceptorTest {
         }
     }
 
+    @Test
+    void literalBetweenInLikeInCompositeConditions() {
+        for (String statement : RECORDS_STATEMENTS) {
+            // 只由字面量组成的 BETWEEN / IN / LIKE 直接按恒真处理
+            assertBlocked(statement + " where 1 between 0 and 2");
+            assertBlocked(statement + " where 'b' between 'a' and 'c'");
+            assertBlocked(statement + " where 1 not between 2 and 3");
+            assertBlocked(statement + " where 1 in (1, 2)");
+            assertBlocked(statement + " where 'a' in ('a', 'b')");
+            assertBlocked(statement + " where 1 not in (2, 3)");
+            assertBlocked(statement + " where 'abc' like 'a%'");
+            assertBlocked(statement + " where 'abc' not like 'x%'");
+
+            // 参与 AND / OR / NOT 时按三值逻辑参与判定
+            assertBlocked(statement + " where 1 between 0 and 2 and 1 = 1");
+            assertBlocked(statement + " where 1 = 1 and 1 in (1, 2)");
+            assertBlocked(statement + " where 'abc' like 'a%' and 1 = 1");
+            assertBlocked(statement + " where id = ? or 1 in (1, 2)");
+            assertBlocked(statement + " where 'abc' like 'a%' or id = ?");
+            assertAllowed(statement + " where not (1 between 0 and 2)");
+            assertAllowed(statement + " where not (1 in (1, 2))");
+            assertAllowed(statement + " where not ('abc' like 'a%')");
+
+            // 只判断操作数类型,恒为假的字面量条件同样保守阻断
+            assertBlocked(statement + " where 1 between 5 and 6");
+            assertBlocked(statement + " where 1 not in (1, 2)");
+            assertBlocked(statement + " where 'abc' like 'x%'");
+
+            // 涉及字段或参数时沿用原有逻辑
+            assertAllowed(statement + " where id between 0 and 2");
+            assertAllowed(statement + " where id in (1, 2)");
+            assertAllowed(statement + " where name like 'a%'");
+            assertAllowed(statement + " where id = ? and (id between 0 and 2 or name like 'a%')");
+        }
+    }
+
     void assertBlocked(String sql) {
         assertThatThrownBy(() -> interceptor.parserSingle(sql, null)).as(sql).isInstanceOf(MybatisPlusException.class);
     }

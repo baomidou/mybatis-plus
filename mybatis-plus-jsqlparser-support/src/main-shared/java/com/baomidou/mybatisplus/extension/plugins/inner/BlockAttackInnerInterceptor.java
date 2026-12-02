@@ -34,9 +34,13 @@ import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
 import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
 import net.sf.jsqlparser.expression.operators.conditional.XorExpression;
+import net.sf.jsqlparser.expression.operators.relational.Between;
 import net.sf.jsqlparser.expression.operators.relational.ComparisonOperator;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
+import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
+import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.expression.operators.relational.IsNullExpression;
+import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
@@ -97,6 +101,18 @@ public class BlockAttackInnerInterceptor extends JsqlParserSupport implements In
     private Boolean fullMatch(Expression where, Predicate<Expression> logicDeleteFilter) {
         if (where == null || (logicDeleteFilter != null && logicDeleteFilter.test(where))) {
             return Boolean.TRUE;
+        }
+
+        if (where instanceof Between) {
+            return matchConstantBetween((Between) where);
+        }
+
+        if (where instanceof InExpression) {
+            return matchConstantIn((InExpression) where);
+        }
+
+        if (where instanceof LikeExpression) {
+            return matchConstantLike((LikeExpression) where);
         }
 
         if (where instanceof ComparisonOperator) {
@@ -217,6 +233,61 @@ public class BlockAttackInnerInterceptor extends JsqlParserSupport implements In
             }
         }
         return null;
+    }
+
+    /**
+     * 判断表达式是否为字面量.
+     * <p>
+     * 只判断操作数类型,不在 Java 侧模拟数据库的比较与匹配规则. 字面量之间的条件恒为常量,按最保守的方式阻断.
+     */
+    private boolean isLiteral(Expression expression) {
+        if (expression instanceof StringValue || expression instanceof LongValue || expression instanceof DoubleValue
+                || expression instanceof NullValue) {
+            return true;
+        }
+        if (expression instanceof SignedExpression) {
+            return isLiteral(((SignedExpression) expression).getExpression());
+        }
+        return false;
+    }
+
+    /**
+     * 判断 BETWEEN 条件是否只由字面量组成
+     *
+     * @param between BETWEEN 表达式
+     * @return 只由字面量组成返回 {@code true},涉及字段、参数或其他表达式返回 {@code null} 交由原有逻辑处理
+     */
+    private Boolean matchConstantBetween(Between between) {
+        return isLiteral(between.getLeftExpression()) && isLiteral(between.getBetweenExpressionStart())
+                && isLiteral(between.getBetweenExpressionEnd()) ? Boolean.TRUE : null;
+    }
+
+    /**
+     * 判断 IN 条件是否只由字面量组成
+     *
+     * @param in IN 表达式
+     * @return 只由字面量组成返回 {@code true},涉及字段、参数或其他表达式返回 {@code null} 交由原有逻辑处理
+     */
+    private Boolean matchConstantIn(InExpression in) {
+        if (!isLiteral(in.getLeftExpression()) || !(in.getRightExpression() instanceof ExpressionList)) {
+            return null;
+        }
+        for (Object item : (ExpressionList<?>) in.getRightExpression()) {
+            if (!(item instanceof Expression) || !isLiteral((Expression) item)) {
+                return null;
+            }
+        }
+        return Boolean.TRUE;
+    }
+
+    /**
+     * 判断 LIKE 条件是否只由字面量组成
+     *
+     * @param like LIKE 表达式
+     * @return 只由字面量组成返回 {@code true},涉及字段、参数或其他表达式返回 {@code null} 交由原有逻辑处理
+     */
+    private Boolean matchConstantLike(LikeExpression like) {
+        return isLiteral(like.getLeftExpression()) && isLiteral(like.getRightExpression()) ? Boolean.TRUE : null;
     }
 
     /**
