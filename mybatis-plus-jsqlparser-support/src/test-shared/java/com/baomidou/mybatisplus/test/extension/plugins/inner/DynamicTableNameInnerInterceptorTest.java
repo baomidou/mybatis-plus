@@ -60,5 +60,9 @@ class DynamicTableNameInnerInterceptorTest {
         origin = "EXPLAIN PLAN FOR UPDATE t_user SET status = 1 WHERE id = 1";
         assertThat(interceptor.changeTable(origin))
                 .isEqualTo("EXPLAIN PLAN FOR UPDATE t_user_r SET status = 1 WHERE id = 1");
+
+        origin = "EXPLAIN PLAN SET STATEMENT_ID = 'my SELECT plan' FOR UPDATE t_user SET status = 1 WHERE id = 1";
+        assertThat(interceptor.changeTable(origin)).isEqualTo(
+                "EXPLAIN PLAN SET STATEMENT_ID = 'my SELECT plan' FOR UPDATE t_user_r SET status = 1 WHERE id = 1");
     }
 }

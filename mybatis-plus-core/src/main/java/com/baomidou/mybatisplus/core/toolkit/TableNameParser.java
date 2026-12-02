@@ -87,6 +87,8 @@ public final class TableNameParser {
     private static final Pattern NON_SQL_TOKEN_PATTERN = Pattern
             .compile("(--[^\\v]+)|;|(\\s+)|((?s)/[*].*?[*]/)" + "|(((\\b|\\B)(?=[,()]))|((?<=[,()])(\\b|\\B)))");
 
+    private final String sql;
+
     private final List<SqlToken> tokens;
 
     /**
@@ -95,6 +97,7 @@ public final class TableNameParser {
      * @param sql 需要解析的 SQL 语句
      */
     public TableNameParser(String sql) {
+        this.sql = sql;
         tokens = fetchAllTokens(sql);
     }
 
@@ -258,7 +261,7 @@ public final class TableNameParser {
         return KEYWORD_FROM.equalsIgnoreCase(currentToken);
     }
 
-    private static boolean isSelectForUpdate(String currentToken, List<SqlToken> tokens, int currentIndex) {
+    private boolean isSelectForUpdate(String currentToken, List<SqlToken> tokens, int currentIndex) {
         if (!TOKEN_UPDATE.equalsIgnoreCase(currentToken) || currentIndex == 0) {
             return false;
         }
@@ -273,11 +276,42 @@ public final class TableNameParser {
             return false;
         }
         for (int i = 0; i < forIndex; i++) {
-            if (TOKEN_SELECT.equalsIgnoreCase(tokens.get(i).getValue())) {
+            SqlToken token = tokens.get(i);
+            if (TOKEN_SELECT.equalsIgnoreCase(token.getValue()) && !isQuotedToken(token)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean isQuotedToken(SqlToken token) {
+        char quote = 0;
+        for (int i = 0; i < token.getStart(); i++) {
+            char current = sql.charAt(i);
+            if (quote == 0) {
+                if (current == '-' && i + 1 < token.getStart() && sql.charAt(i + 1) == '-') {
+                    i += 2;
+                    while (i < token.getStart() && sql.charAt(i) != '\n' && sql.charAt(i) != '\r') {
+                        i++;
+                    }
+                } else if (current == '/' && i + 1 < token.getStart() && sql.charAt(i + 1) == '*') {
+                    i += 2;
+                    while (i + 1 < token.getStart() && (sql.charAt(i) != '*' || sql.charAt(i + 1) != '/')) {
+                        i++;
+                    }
+                    i++;
+                } else if (current == '\'' || current == '"' || current == '`') {
+                    quote = current;
+                }
+            } else if (current == quote) {
+                if (i + 1 < token.getStart() && sql.charAt(i + 1) == quote) {
+                    i++;
+                } else {
+                    quote = 0;
+                }
+            }
+        }
+        return quote != 0;
     }
 
     private int skipDuplicateKeyUpdateIndex(int index) {
