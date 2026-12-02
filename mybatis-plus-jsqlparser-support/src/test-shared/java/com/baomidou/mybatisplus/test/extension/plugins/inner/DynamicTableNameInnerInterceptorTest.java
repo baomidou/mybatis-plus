@@ -56,5 +56,9 @@ class DynamicTableNameInnerInterceptorTest {
         origin = "SELECT * FROM t_user WHERE id = 1 FOR NO KEY UPDATE SKIP LOCKED";
         assertThat(interceptor.changeTable(origin))
                 .isEqualTo("SELECT * FROM t_user_r WHERE id = 1 FOR NO KEY UPDATE SKIP LOCKED");
+
+        origin = "EXPLAIN PLAN FOR UPDATE t_user SET status = 1 WHERE id = 1";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("EXPLAIN PLAN FOR UPDATE t_user_r SET status = 1 WHERE id = 1");
     }
 }

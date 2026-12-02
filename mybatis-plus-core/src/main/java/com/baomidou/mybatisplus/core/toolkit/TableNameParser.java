@@ -48,6 +48,7 @@ public final class TableNameParser {
     private static final String TOKEN_UPDATE = "update";
     private static final String TOKEN_CREATE = "create";
     private static final String TOKEN_INDEX = "index";
+    private static final String TOKEN_SELECT = "select";
     private static final String TOKEN_FOR = "for";
     private static final String TOKEN_NO = "no";
     private static final String TOKEN_KEY = "key";
@@ -261,12 +262,22 @@ public final class TableNameParser {
         if (!TOKEN_UPDATE.equalsIgnoreCase(currentToken) || currentIndex == 0) {
             return false;
         }
+        int forIndex;
         if (TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())) {
-            return true;
-        }
-        return currentIndex >= 3 && TOKEN_KEY.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())
+            forIndex = currentIndex - 1;
+        } else if (currentIndex >= 3 && TOKEN_KEY.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())
                 && TOKEN_NO.equalsIgnoreCase(tokens.get(currentIndex - 2).getValue())
-                && TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 3).getValue());
+                && TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 3).getValue())) {
+            forIndex = currentIndex - 3;
+        } else {
+            return false;
+        }
+        for (int i = 0; i < forIndex; i++) {
+            if (TOKEN_SELECT.equalsIgnoreCase(tokens.get(i).getValue())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int skipDuplicateKeyUpdateIndex(int index) {

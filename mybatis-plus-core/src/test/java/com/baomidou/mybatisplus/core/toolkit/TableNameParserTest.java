@@ -405,6 +405,9 @@ public class TableNameParserTest {
                 .isEqualTo(asSet("mp"));
         assertThat(new TableNameParser("select * from mp where id = 1 for no key update skip locked").tables())
                 .isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("explain plan for update mp set status = 1 where id = 1").tables())
+                .isEqualTo(asSet("mp"));
+        assertThat(new TableNameParser("explain select * from mp for update nowait").tables()).isEqualTo(asSet("mp"));
     }
 
     @Test
