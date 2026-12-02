@@ -178,6 +178,21 @@ public class DdlHelperTest {
     }
 
     @Test
+    void runsAndRecordsTheFirstStatementOfAUtf8BomScript() throws Exception {
+        var source = h2DataSource("ddl_bom", "MODE=MySQL;DATABASE_TO_LOWER=TRUE");
+        var script = Files
+                .writeString(tempDir.resolve("bom.sql"), "\uFEFFCREATE TABLE bom_test AS SELECT '迁移' AS marker;\n");
+        DdlHelper.runScript(new MysqlDdlGenerator(), source, List.of(script.toString()), true, THROWS);
+        try (var connection = source.getConnection();
+                var statement = connection.createStatement();
+                var row = statement.executeQuery("SELECT marker FROM bom_test")) {
+            assertThat(row.next()).isTrue();
+            assertThat(row.getString(1)).isEqualTo("迁移");
+            assertThat(historyRows(connection, "ddl_history")).containsExactly(script + "|sql");
+        }
+    }
+
+    @Test
     void manualCommitRecordsTheLastScriptBeforeClosingTheConnection() throws SQLException, IOException {
         var ds = h2DataSource("ddl_commit_history", "DATABASE_TO_LOWER=TRUE");
         var script = Files.writeString(tempDir.resolve("apply.sql"), "UPDATE applied SET runs = runs + 1;");

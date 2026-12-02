@@ -26,6 +26,7 @@ import org.apache.ibatis.logging.Log;
 import org.apache.ibatis.logging.LogFactory;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
@@ -137,9 +138,8 @@ public class DdlHelper {
                     }
                     scriptRunner.setDelimiter(delimiter);
                     File file = new File(sqlFile);
-                    try (Reader reader = file.exists()
-                            ? new FileReader(file)
-                            : new InputStreamReader(getInputStream(sqlFile))) {
+                    try (InputStream input = file.exists() ? new FileInputStream(file) : getInputStream(sqlFile);
+                            Reader reader = openScriptReader(input)) {
                         scriptRunner.runScript(reader);
                         recordHistory(
                                 connection, sqlRunner,
@@ -152,6 +152,16 @@ public class DdlHelper {
                 }
             }
         }
+    }
+
+    private static Reader openScriptReader(InputStream input) throws IOException {
+        BufferedInputStream stream = new BufferedInputStream(input);
+        stream.mark(3);
+        if (stream.read() == 0xEF && stream.read() == 0xBB && stream.read() == 0xBF) {
+            return new InputStreamReader(stream, StandardCharsets.UTF_8);
+        }
+        stream.reset();
+        return new InputStreamReader(stream);
     }
 
     private static void recordHistory(Connection connection, SqlRunner runner, String sql) throws SQLException {
