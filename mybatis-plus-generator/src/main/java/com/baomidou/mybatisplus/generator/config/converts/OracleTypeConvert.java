@@ -50,7 +50,8 @@ public class OracleTypeConvert implements ITypeConvert {
         return TypeConverts.use(fieldType).test(containsAny("char", "clob").then(STRING))
                 .test(containsAny("date", "timestamp").then(p -> toDateType(config)))
                 .test(contains("number").then(OracleTypeConvert::toNumberType)).test(contains("float").then(FLOAT))
-                .test(contains("blob").then(BLOB)).test(containsAny("binary", "raw").then(BYTE_ARRAY)).or(STRING);
+                .test(contains("binary_double").then(DbColumnType.DOUBLE)).test(contains("blob").then(BLOB))
+                .test(containsAny("binary", "raw").then(BYTE_ARRAY)).or(STRING);
     }
 
     /**
