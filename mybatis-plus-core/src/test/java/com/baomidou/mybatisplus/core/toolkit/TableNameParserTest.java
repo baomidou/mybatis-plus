@@ -490,6 +490,12 @@ public class TableNameParserTest {
 
         String sql2 = "SELECT u.id, j.value, o.id FROM json_each(u.tags) AS j, t_user AS u, t_order o";
         assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("t_user", "t_order"));
+
+        String sql3 = "SELECT * FROM t_user (NOLOCK)";
+        assertThat(new TableNameParser(sql3).tables()).isEqualTo(asSet("t_user"));
+
+        String sql4 = "SELECT * FROM t_user (NOLOCK), t_order (READPAST)";
+        assertThat(new TableNameParser(sql4).tables()).isEqualTo(asSet("t_user", "t_order"));
     }
 
     @Test

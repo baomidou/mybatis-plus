@@ -69,13 +69,17 @@ public final class TableNameParser {
     private static final Set<String> INDEX_TYPES = new HashSet<>(
             Arrays.asList("UNIQUE", "FULLTEXT", "SPATIAL", "CLUSTERED", "NONCLUSTERED"));
 
+    private static final Set<String> SQL_SERVER_TABLE_HINTS = new HashSet<>(Arrays.asList(
+            "NOLOCK", "READUNCOMMITTED", "READCOMMITTED", "READCOMMITTEDLOCK", "REPEATABLEREAD", "SERIALIZABLE",
+            "SNAPSHOT", "READPAST", "ROWLOCK", "PAGLOCK", "TABLOCK", "TABLOCKX", "UPDLOCK", "XLOCK", "HOLDLOCK",
+            "NOWAIT", "FASTFIRSTROW", "FORCESCAN", "FORCESEEK", "KEEPIDENTITY", "KEEPDEFAULTS", "IGNORE_CONSTRAINTS",
+            "IGNORE_TRIGGERS", "NOEXPAND", "INDEX", "SPATIAL_WINDOW_MAX_CELLS"));
+
     /**
      * 从 SQL 语句中提取出 所有的 SQL Token
      * <p>
-     * 分词时把引号内的内容当作一个整体：单引号字符串、双引号 / 反引号 / 方括号标识符
-     * 里的 {@code ,} {@code (} {@code )} 都不是分隔符，否则派生表里的字符串字面量
-     * （如 {@code '('}）会干扰括号匹配，带引号别名里的逗号（如 {@code "a,b"}）会被
-     * 当成表分隔符。
+     * 分词时把引号内的内容当作一个整体：单引号字符串、双引号 / 反引号 / 方括号标识符 里的 {@code ,} {@code (} {@code )} 都不是分隔符，否则派生表里的字符串字面量 （如
+     * {@code '('}）会干扰括号匹配，带引号别名里的逗号（如 {@code "a,b"}）会被 当成表分隔符。
      *
      * @param sql SQL
      * @return 语句
@@ -108,9 +112,8 @@ public final class TableNameParser {
             int start = index;
             while (index < length) {
                 char tokenChar = sql.charAt(index);
-                if (Character.isWhitespace(tokenChar) || tokenChar == ';' || tokenChar == ','
-                        || tokenChar == '(' || tokenChar == ')'
-                        || isLineCommentStart(sql, index) || isBlockCommentStart(sql, index)) {
+                if (Character.isWhitespace(tokenChar) || tokenChar == ';' || tokenChar == ',' || tokenChar == '('
+                        || tokenChar == ')' || isLineCommentStart(sql, index) || isBlockCommentStart(sql, index)) {
                     break;
                 }
                 if (isQuoteStart(tokenChar)) {
@@ -137,8 +140,7 @@ public final class TableNameParser {
     }
 
     /**
-     * 跳过一个引号括起来的片段，返回它之后的位置。引号内连续出现两次闭合引号
-     * （如 {@code ''}）是转义，不结束该片段。
+     * 跳过一个引号括起来的片段，返回它之后的位置。引号内连续出现两次闭合引号 （如 {@code ''}）是转义，不结束该片段。
      */
     private static int skipQuoted(String sql, int start) {
         char open = sql.charAt(start);
@@ -320,8 +322,12 @@ public final class TableNameParser {
                 // 跳过派生表括号，继续解析外层 FROM 的后续逗号表项
                 index = skipParenthesized(tokens, index - 1);
             } else if (hasMoreTokens(tokens, index) && StringPool.LEFT_BRACKET.equals(tokens.get(index).getValue())) {
-                // 表值函数（如 json_each(...)）不作为表名上报，跳过参数括号后继续解析后续表项
-                index = skipParenthesized(tokens, index);
+                int afterParen = skipParenthesized(tokens, index);
+                if (isSqlServerTableHint(tokens, index + 1, afterParen - 1)) {
+                    // SQL Server 省略 WITH 的表提示（如 t_user (NOLOCK)），保留真实表名上报
+                    visitNameToken(sqlToken, visitor);
+                }
+                index = afterParen;
             } else {
                 visitNameToken(sqlToken, visitor);
             }
@@ -375,6 +381,30 @@ public final class TableNameParser {
             }
         }
         return index;
+    }
+
+    private static boolean isSqlServerTableHint(List<SqlToken> tokens, int start, int end) {
+        if (start >= end) {
+            return false;
+        }
+        boolean hasHint = false;
+        int i = start;
+        while (i < end) {
+            String value = tokens.get(i).getValue();
+            if (StringPool.COMMA.equals(value)) {
+                i++;
+                continue;
+            }
+            if (!SQL_SERVER_TABLE_HINTS.contains(value.toUpperCase(Locale.ROOT))) {
+                return false;
+            }
+            hasHint = true;
+            i++;
+            if (i < end && StringPool.LEFT_BRACKET.equals(tokens.get(i).getValue())) {
+                i = skipParenthesized(tokens, i);
+            }
+        }
+        return hasHint;
     }
 
     private static boolean shouldProcessMultipleTables(final String nextToken) {
