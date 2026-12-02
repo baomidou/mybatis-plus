@@ -4,9 +4,11 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -496,6 +498,13 @@ public class TableNameParserTest {
 
         String sql4 = "SELECT * FROM t_user (NOLOCK), t_order (READPAST)";
         assertThat(new TableNameParser(sql4).tables()).isEqualTo(asSet("t_user", "t_order"));
+    }
+
+    @Test
+    void shouldVisitDerivedAndOuterTablesInSqlOrder() {
+        List<String> names = new ArrayList<>();
+        new TableNameParser("SELECT * FROM (SELECT * FROM table1), table2").accept(token -> names.add(token.getValue()));
+        assertThat(names).containsExactly("table1", "table2");
     }
 
     @Test

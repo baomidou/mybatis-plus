@@ -70,4 +70,21 @@ class DynamicTableNameInnerInterceptorTest {
         origin = "SELECT * FROM t_user (NOLOCK)";
         assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM t_user_r (NOLOCK)");
     }
+
+    @Test
+    @SuppressWarnings({"SqlDialectInspection", "SqlNoDataSourceInspection"})
+    void shouldRewriteTablesWithoutRewritingHintsOrTableValuedFunctions() {
+        DynamicTableNameInnerInterceptor interceptor = new DynamicTableNameInnerInterceptor();
+        interceptor.setTableNameHandler((sql, tableName) -> tableName + "_r");
+
+        String origin = "SELECT * FROM table1 AS t WITH (NOLOCK), table2";
+        assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM table1_r AS t WITH (NOLOCK), table2_r");
+
+        origin = "SELECT * FROM table1 t (NOLOCK), table2";
+        assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM table1_r t (NOLOCK), table2_r");
+
+        origin = "SELECT * FROM table1, json_each(table1.tags) AS j, table2";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("SELECT * FROM table1_r, json_each(table1.tags) AS j, table2_r");
+    }
 }
