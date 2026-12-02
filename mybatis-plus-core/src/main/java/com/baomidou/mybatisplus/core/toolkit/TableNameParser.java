@@ -24,8 +24,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * SQL 表名解析
@@ -72,17 +70,92 @@ public final class TableNameParser {
             Arrays.asList("UNIQUE", "FULLTEXT", "SPATIAL", "CLUSTERED", "NONCLUSTERED"));
 
     /**
-     * 该表达式会匹配 SQL 中不是 SQL TOKEN 的部分，比如换行符，注释信息，结尾的 {@code ;} 等。
+     * 从 SQL 语句中提取出 所有的 SQL Token
      * <p>
-     * 排除的项目包括： <br>
-     * 1、以 -- 开头的注释信息 <br>
-     * 2、; <br>
-     * 3、空白字符 <br>
-     * 4、使用 /* * / 注释的信息 <br>
-     * 5、把 ,() 也要分出来
+     * 分词时把引号内的内容当作一个整体：单引号字符串、双引号 / 反引号 / 方括号标识符
+     * 里的 {@code ,} {@code (} {@code )} 都不是分隔符，否则派生表里的字符串字面量
+     * （如 {@code '('}）会干扰括号匹配，带引号别名里的逗号（如 {@code "a,b"}）会被
+     * 当成表分隔符。
+     *
+     * @param sql SQL
+     * @return 语句
      */
-    private static final Pattern NON_SQL_TOKEN_PATTERN = Pattern
-            .compile("(--[^\\v]+)|;|(\\s+)|((?s)/[*].*?[*]/)" + "|(((\\b|\\B)(?=[,()]))|((?<=[,()])(\\b|\\B)))");
+    private List<SqlToken> fetchAllTokens(String sql) {
+        List<SqlToken> tokens = new ArrayList<>();
+        int length = sql.length();
+        int index = 0;
+        while (index < length) {
+            char current = sql.charAt(index);
+            if (isLineCommentStart(sql, index)) {
+                int end = sql.indexOf('\n', index);
+                index = end == -1 ? length : end;
+                continue;
+            }
+            if (isBlockCommentStart(sql, index)) {
+                int end = sql.indexOf("*/", index + 2);
+                index = end == -1 ? length : end + 2;
+                continue;
+            }
+            if (Character.isWhitespace(current) || current == ';') {
+                index++;
+                continue;
+            }
+            if (current == ',' || current == '(' || current == ')') {
+                tokens.add(new SqlToken(index, index + 1, sql.substring(index, index + 1)));
+                index++;
+                continue;
+            }
+            int start = index;
+            while (index < length) {
+                char tokenChar = sql.charAt(index);
+                if (Character.isWhitespace(tokenChar) || tokenChar == ';' || tokenChar == ','
+                        || tokenChar == '(' || tokenChar == ')'
+                        || isLineCommentStart(sql, index) || isBlockCommentStart(sql, index)) {
+                    break;
+                }
+                if (isQuoteStart(tokenChar)) {
+                    index = skipQuoted(sql, index);
+                    continue;
+                }
+                index++;
+            }
+            tokens.add(new SqlToken(start, index, sql.substring(start, index)));
+        }
+        return tokens;
+    }
+
+    private static boolean isLineCommentStart(String sql, int index) {
+        return sql.charAt(index) == '-' && index + 1 < sql.length() && sql.charAt(index + 1) == '-';
+    }
+
+    private static boolean isBlockCommentStart(String sql, int index) {
+        return sql.charAt(index) == '/' && index + 1 < sql.length() && sql.charAt(index + 1) == '*';
+    }
+
+    private static boolean isQuoteStart(char value) {
+        return value == '\'' || value == '"' || value == '`' || value == '[';
+    }
+
+    /**
+     * 跳过一个引号括起来的片段，返回它之后的位置。引号内连续出现两次闭合引号
+     * （如 {@code ''}）是转义，不结束该片段。
+     */
+    private static int skipQuoted(String sql, int start) {
+        char open = sql.charAt(start);
+        char close = open == '[' ? ']' : open;
+        int index = start + 1;
+        while (index < sql.length()) {
+            if (sql.charAt(index) == close) {
+                if (index + 1 < sql.length() && sql.charAt(index + 1) == close) {
+                    index += 2;
+                    continue;
+                }
+                return index + 1;
+            }
+            index++;
+        }
+        return index;
+    }
 
     private final List<SqlToken> tokens;
 
@@ -163,29 +236,6 @@ public final class TableNameParser {
          * @param name 表示表名称的 token
          */
         void visit(SqlToken name);
-    }
-
-    /**
-     * 从 SQL 语句中提取出 所有的 SQL Token
-     *
-     * @param sql SQL
-     * @return 语句
-     */
-    private List<SqlToken> fetchAllTokens(String sql) {
-        List<SqlToken> tokens = new ArrayList<>();
-        Matcher matcher = NON_SQL_TOKEN_PATTERN.matcher(sql);
-        int last = 0;
-        while (matcher.find()) {
-            int start = matcher.start();
-            if (start != last) {
-                tokens.add(new SqlToken(last, start, sql.substring(last, start)));
-            }
-            last = matcher.end();
-        }
-        if (last != sql.length()) {
-            tokens.add(new SqlToken(last, sql.length(), sql.substring(last)));
-        }
-        return tokens;
     }
 
     /**
@@ -288,8 +338,14 @@ public final class TableNameParser {
                 return;
             }
             if (TOKEN_AS.equalsIgnoreCase(next)) {
-                if (hasMoreTokens(tokens, index + 2) && shouldProcessMultipleTables(tokens.get(index + 2).getValue())) {
-                    index += 3;
+                // 完整消费 AS 后面的别名（一个 token，带引号的别名也算一个），再看后面是不是逗号；
+                // 不能按固定偏移取 token，否则 "a,b" 这类别名会被逗号拆开。
+                if (!hasMoreTokens(tokens, index + 1)) {
+                    return;
+                }
+                index += 2;
+                if (hasMoreTokens(tokens, index) && shouldProcessMultipleTables(tokens.get(index).getValue())) {
+                    index++;
                     continue;
                 }
                 return;
@@ -303,6 +359,8 @@ public final class TableNameParser {
     }
 
     private static int skipParenthesized(List<SqlToken> tokens, int openBracketIndex) {
+        // 分词已把引号内容合成一个 token，字符串字面量 / 引用标识符里的 ( ) 不会单独出现，
+        // 所以这里只数真正的括号 token 即可。
         int depth = 0;
         int index = openBracketIndex;
         while (hasMoreTokens(tokens, index)) {

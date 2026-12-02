@@ -49,4 +49,23 @@ class DynamicTableNameInnerInterceptorTest {
         assertThat(interceptor.changeTable(origin))
                 .isEqualTo("SELECT t.* FROM t_user_real_r t left join entity_r e on e.id = t.id");
     }
+
+    /**
+     * Codex review on PR #7353 (2026-12-02): a '(' inside a string literal inside a derived
+     * table must not swallow the outer table, and a comma inside a quoted alias must not
+     * split the alias — the rewritten SQL must keep both tables and leave the alias intact.
+     */
+    @Test
+    void shouldRewriteTablesWithStringLiteralParenAndQuotedAlias() {
+        DynamicTableNameInnerInterceptor interceptor = new DynamicTableNameInnerInterceptor();
+        interceptor.setTableNameHandler((sql, tableName) -> tableName + "_r");
+
+        String origin = "SELECT * FROM (SELECT '(' AS label FROM table1), table2";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("SELECT * FROM (SELECT '(' AS label FROM table1_r), table2_r");
+
+        origin = "SELECT * FROM table1 AS \"a,b\", table2";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("SELECT * FROM table1_r AS \"a,b\", table2_r");
+    }
 }

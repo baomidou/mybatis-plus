@@ -493,6 +493,23 @@ public class TableNameParserTest {
     }
 
     @Test
+    void shouldIgnoreParenthesisInsideStringLiteralInDerivedTable() {
+        // Codex review on PR #7353 (2026-12-02): '(' inside a string literal must not count as a bracket.
+        String sql = "SELECT * FROM (SELECT '(' AS label FROM table1), table2";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+
+        String sql2 = "SELECT * FROM (SELECT 'a,b' AS label FROM table1), table2";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldParseTablesWithQuotedAliasContainingComma() {
+        // Codex review on PR #7353 (2026-12-02): the comma inside "a,b" is part of the alias, not a table separator.
+        String sql = "SELECT * FROM table1 AS \"a,b\", table2";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
     void shouldReturnEmptyForBlankOrCommentOnlySql() {
         assertThat(new TableNameParser("").tables()).isEmpty();
         assertThat(new TableNameParser("   ").tables()).isEmpty();
