@@ -94,6 +94,16 @@ public class TypeRegistry {
                 return getBitType(metaInfo);
             case Types.DATE :
                 return getDateType(metaInfo);
+            case Types.TIME_WITH_TIMEZONE :
+                if (globalConfig.getDateType() == DateType.TIME_PACK) {
+                    return DbColumnType.OFFSET_TIME;
+                }
+                return typeMap.getOrDefault(typeCode, defaultType);
+            case Types.TIMESTAMP_WITH_TIMEZONE :
+                if (globalConfig.getDateType() == DateType.TIME_PACK) {
+                    return DbColumnType.OFFSET_DATE_TIME;
+                }
+                return typeMap.get(typeCode);
             case Types.TIME :
                 return getTimeType(metaInfo);
             case Types.DECIMAL :

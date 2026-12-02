@@ -65,7 +65,9 @@ public enum DbColumnType implements IColumnType {
     OBJECT("Object", null),
     DATE("Date", "java.util.Date"),
     BIG_INTEGER("BigInteger", "java.math.BigInteger"),
-    BIG_DECIMAL("BigDecimal", "java.math.BigDecimal");
+    BIG_DECIMAL("BigDecimal", "java.math.BigDecimal"),
+    OFFSET_TIME("OffsetTime", "java.time.OffsetTime"),
+    OFFSET_DATE_TIME("OffsetDateTime", "java.time.OffsetDateTime");
 
     /**
      * 类型
