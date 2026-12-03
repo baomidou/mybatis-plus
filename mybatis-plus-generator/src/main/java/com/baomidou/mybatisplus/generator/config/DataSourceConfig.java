@@ -199,11 +199,11 @@ public class DataSourceConfig {
             return DbType.GAUSS_DB;
         } else if (str.contains(":oscar:")) {
             return DbType.OSCAR;
-        } else if (str.contains(":firebird:")) {
+        } else if (str.contains(":firebirdsql:") || str.contains(":firebird:")) {
             return DbType.FIREBIRD;
         } else if (str.contains(":xugu:")) {
             return DbType.XU_GU;
-        } else if (str.contains(":clickhouse:")) {
+        } else if (str.contains(":clickhouse:") || str.contains(":ch:")) {
             return DbType.CLICK_HOUSE;
         } else if (str.contains(":sybase:")) {
             return DbType.SYBASE;
