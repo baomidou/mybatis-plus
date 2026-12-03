@@ -18,14 +18,13 @@ package com.baomidou.mybatisplus.core.toolkit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * SQL 表名解析
@@ -43,6 +42,7 @@ public final class TableNameParser {
     private static final String TOKEN_SET = "set";
     private static final String TOKEN_OF = "of";
     private static final String TOKEN_DUAL = "dual";
+    private static final String TOKEN_AS = "as";
     private static final String IGNORE = "ignore";
     private static final String TOKEN_DELETE = "delete";
     private static final String TOKEN_UPDATE = "update";
@@ -70,18 +70,94 @@ public final class TableNameParser {
     private static final Set<String> INDEX_TYPES = new HashSet<>(
             Arrays.asList("UNIQUE", "FULLTEXT", "SPATIAL", "CLUSTERED", "NONCLUSTERED"));
 
+    // SQL Server 省略 WITH 时可单独使用的表提示。
+    private static final Set<String> LEGACY_TABLE_HINTS = new HashSet<>(Arrays.asList(
+            "NOLOCK", "READUNCOMMITTED", "UPDLOCK", "REPEATABLEREAD", "SERIALIZABLE", "READCOMMITTED", "TABLOCK",
+            "TABLOCKX", "PAGLOCK", "ROWLOCK", "NOWAIT", "READPAST", "XLOCK", "SNAPSHOT", "NOEXPAND"));
+
     /**
-     * 该表达式会匹配 SQL 中不是 SQL TOKEN 的部分，比如换行符，注释信息，结尾的 {@code ;} 等。
+     * 从 SQL 语句中提取出 所有的 SQL Token
      * <p>
-     * 排除的项目包括： <br>
-     * 1、以 -- 开头的注释信息 <br>
-     * 2、; <br>
-     * 3、空白字符 <br>
-     * 4、使用 /* * / 注释的信息 <br>
-     * 5、把 ,() 也要分出来
+     * 分词时把引号内的内容当作一个整体：单引号字符串、双引号 / 反引号 / 方括号标识符 里的 {@code ,} {@code (} {@code )} 都不是分隔符，否则派生表里的字符串字面量 （如
+     * {@code '('}）会干扰括号匹配，带引号别名里的逗号（如 {@code "a,b"}）会被 当成表分隔符。
+     *
+     * @param sql SQL
+     * @return 语句
      */
-    private static final Pattern NON_SQL_TOKEN_PATTERN = Pattern
-            .compile("(--[^\\v]+)|;|(\\s+)|((?s)/[*].*?[*]/)" + "|(((\\b|\\B)(?=[,()]))|((?<=[,()])(\\b|\\B)))");
+    private List<SqlToken> fetchAllTokens(String sql) {
+        List<SqlToken> tokens = new ArrayList<>();
+        int length = sql.length();
+        int index = 0;
+        while (index < length) {
+            char current = sql.charAt(index);
+            if (isLineCommentStart(sql, index)) {
+                int end = sql.indexOf('\n', index);
+                index = end == -1 ? length : end;
+                continue;
+            }
+            if (isBlockCommentStart(sql, index)) {
+                int end = sql.indexOf("*/", index + 2);
+                index = end == -1 ? length : end + 2;
+                continue;
+            }
+            if (Character.isWhitespace(current) || current == ';') {
+                index++;
+                continue;
+            }
+            if (current == ',' || current == '(' || current == ')') {
+                tokens.add(new SqlToken(index, index + 1, sql.substring(index, index + 1)));
+                index++;
+                continue;
+            }
+            int start = index;
+            while (index < length) {
+                char tokenChar = sql.charAt(index);
+                if (Character.isWhitespace(tokenChar) || tokenChar == ';' || tokenChar == ',' || tokenChar == '('
+                        || tokenChar == ')' || isLineCommentStart(sql, index) || isBlockCommentStart(sql, index)) {
+                    break;
+                }
+                if (isQuoteStart(tokenChar)) {
+                    index = skipQuoted(sql, index);
+                    continue;
+                }
+                index++;
+            }
+            tokens.add(new SqlToken(start, index, sql.substring(start, index)));
+        }
+        return tokens;
+    }
+
+    private static boolean isLineCommentStart(String sql, int index) {
+        return sql.charAt(index) == '-' && index + 1 < sql.length() && sql.charAt(index + 1) == '-';
+    }
+
+    private static boolean isBlockCommentStart(String sql, int index) {
+        return sql.charAt(index) == '/' && index + 1 < sql.length() && sql.charAt(index + 1) == '*';
+    }
+
+    private static boolean isQuoteStart(char value) {
+        return value == '\'' || value == '"' || value == '`' || value == '[';
+    }
+
+    /**
+     * 跳过一个引号括起来的片段，返回它之后的位置。引号内连续出现两次闭合引号 （如 {@code ''}）是转义，不结束该片段。
+     */
+    private static int skipQuoted(String sql, int start) {
+        char open = sql.charAt(start);
+        char close = open == '[' ? ']' : open;
+        int index = start + 1;
+        while (index < sql.length()) {
+            if (sql.charAt(index) == close) {
+                if (index + 1 < sql.length() && sql.charAt(index + 1) == close) {
+                    index += 2;
+                    continue;
+                }
+                return index + 1;
+            }
+            index++;
+        }
+        return index;
+    }
 
     private final List<SqlToken> tokens;
 
@@ -100,9 +176,12 @@ public final class TableNameParser {
      * 现在我们改成了访问者模式，不在对以前的 SQL 做改动 <br>
      * 同时，你可以方便的获得表名位置的索引
      *
-     * @param visitor 访问者
+     * @param visitor 按表名在 SQL 中出现的顺序访问
      */
     public void accept(TableNameVisitor visitor) {
+        if (tokens.isEmpty()) {
+            return;
+        }
         int index = 0;
         String first = tokens.get(index).getValue();
         if (isOracleSpecialDelete(first, tokens, index)) {
@@ -117,22 +196,30 @@ public final class TableNameParser {
         } else if (isCreateTableIfNotExist(first, tokens, index)) {
             visitNameToken(safeGetToken(index + 5), visitor);
         } else {
+            // 外层 FROM 可能先找到后续表项，统一按 SQL 偏移回调。
+            List<SqlToken> names = new ArrayList<>();
+            TableNameVisitor collect = names::add;
             while (hasMoreTokens(tokens, index)) {
                 String current = tokens.get(index++).getValue();
                 if (isFromToken(current)) {
-                    processFromToken(tokens, index, visitor);
+                    processFromToken(tokens, index, collect);
                 } else if (isOnDuplicateKeyUpdate(current, index)) {
                     index = skipDuplicateKeyUpdateIndex(index);
                 } else if (concerned.contains(current.toLowerCase(Locale.ROOT))) {
                     if (hasMoreTokens(tokens, index)) {
                         SqlToken next = tokens.get(index++);
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && IGNORE.equalsIgnoreCase(next.getValue())) {
+                            if (!hasMoreTokens(tokens, index)) {
+                                break;
+                            }
                             next = tokens.get(index++);
                         }
-                        visitNameToken(next, visitor);
+                        visitNameToken(next, collect);
                     }
                 }
             }
+            Collections.sort(names);
+            names.forEach(visitor::visit);
         }
     }
 
@@ -156,29 +243,6 @@ public final class TableNameParser {
          * @param name 表示表名称的 token
          */
         void visit(SqlToken name);
-    }
-
-    /**
-     * 从 SQL 语句中提取出 所有的 SQL Token
-     *
-     * @param sql SQL
-     * @return 语句
-     */
-    private List<SqlToken> fetchAllTokens(String sql) {
-        List<SqlToken> tokens = new ArrayList<>();
-        Matcher matcher = NON_SQL_TOKEN_PATTERN.matcher(sql);
-        int last = 0;
-        while (matcher.find()) {
-            int start = matcher.start();
-            if (start != last) {
-                tokens.add(new SqlToken(last, start, sql.substring(last, start)));
-            }
-            last = matcher.end();
-        }
-        if (last != sql.length()) {
-            tokens.add(new SqlToken(last, sql.length(), sql.substring(last)));
-        }
-        return tokens;
     }
 
     /**
@@ -257,58 +321,78 @@ public final class TableNameParser {
     }
 
     private static void processFromToken(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
-        SqlToken sqlToken = tokens.get(index++);
-        visitNameToken(sqlToken, visitor);
-
-        String next = null;
-        if (hasMoreTokens(tokens, index)) {
-            next = tokens.get(index++).getValue();
-        }
-
-        if (shouldProcessMultipleTables(next)) {
-            processNonAliasedMultiTables(tokens, index, next, visitor);
-        } else {
-            processAliasedMultiTables(tokens, index, sqlToken, visitor);
-        }
-    }
-
-    private static void processNonAliasedMultiTables(List<SqlToken> tokens, int index, String nextToken,
-            TableNameVisitor visitor) {
-        while (nextToken.equals(StringPool.COMMA)) {
-            visitNameToken(tokens.get(index++), visitor);
-            if (hasMoreTokens(tokens, index)) {
-                nextToken = tokens.get(index++).getValue();
+        while (hasMoreTokens(tokens, index)) {
+            SqlToken sqlToken = tokens.get(index++);
+            if (StringPool.LEFT_BRACKET.equals(sqlToken.getValue())) {
+                // 跳过派生表括号，继续解析外层 FROM 的后续逗号表项
+                index = skipParenthesized(tokens, index - 1);
+            } else if (hasMoreTokens(tokens, index) && StringPool.LEFT_BRACKET.equals(tokens.get(index).getValue())) {
+                if (isLegacyTableHint(tokens, index)) {
+                    visitNameToken(sqlToken, visitor);
+                }
+                // 表值函数不作为表名上报；旧式 SQL Server 表提示则保留表名。
+                index = skipParenthesized(tokens, index);
             } else {
-                break;
+                visitNameToken(sqlToken, visitor);
             }
+            if (!hasMoreTokens(tokens, index)) {
+                return;
+            }
+            String next = tokens.get(index).getValue();
+            if (TOKEN_AS.equalsIgnoreCase(next)) {
+                index += 2; // 引号包裹的别名同样是单个 token。
+            } else if (!StringPool.COMMA.equals(next) && !StringPool.RIGHT_BRACKET.equals(next)
+                    && tableHintOpening(tokens, index) < 0 && hasMoreTokens(tokens, index + 1)
+                    && (StringPool.COMMA.equals(tokens.get(index + 1).getValue())
+                            || tableHintOpening(tokens, index + 1) >= 0)) {
+                index++; // 隐式别名
+            }
+            int hintOpening = tableHintOpening(tokens, index);
+            if (hintOpening >= 0) {
+                index = skipParenthesized(tokens, hintOpening);
+            }
+            if (hasMoreTokens(tokens, index) && StringPool.COMMA.equals(tokens.get(index).getValue())) {
+                index++;
+                continue;
+            }
+            return;
         }
     }
 
-    private static void processAliasedMultiTables(List<SqlToken> tokens, int index, SqlToken current,
-            TableNameVisitor visitor) {
-        String nextNextToken = null;
-        if (hasMoreTokens(tokens, index)) {
-            nextNextToken = tokens.get(index++).getValue();
-        }
-
-        if (shouldProcessMultipleTables(nextNextToken)) {
-            while (hasMoreTokens(tokens, index) && nextNextToken.equals(StringPool.COMMA)) {
-                if (hasMoreTokens(tokens, index)) {
-                    current = tokens.get(index++);
-                }
-                if (hasMoreTokens(tokens, index)) {
-                    index++;
-                }
-                if (hasMoreTokens(tokens, index)) {
-                    nextNextToken = tokens.get(index++).getValue();
-                }
-                visitNameToken(current, visitor);
-            }
-        }
+    private static boolean isLegacyTableHint(List<SqlToken> tokens, int openBracketIndex) {
+        return hasMoreTokens(tokens, openBracketIndex + 2)
+                && StringPool.RIGHT_BRACKET.equals(tokens.get(openBracketIndex + 2).getValue())
+                && LEGACY_TABLE_HINTS.contains(tokens.get(openBracketIndex + 1).getValue().toUpperCase(Locale.ROOT));
     }
 
-    private static boolean shouldProcessMultipleTables(final String nextToken) {
-        return nextToken != null && nextToken.equals(StringPool.COMMA);
+    private static int tableHintOpening(List<SqlToken> tokens, int index) {
+        if (!hasMoreTokens(tokens, index + 1)) {
+            return -1;
+        }
+        String value = tokens.get(index).getValue();
+        if ("with".equalsIgnoreCase(value) && StringPool.LEFT_BRACKET.equals(tokens.get(index + 1).getValue())) {
+            return index + 1;
+        }
+        return StringPool.LEFT_BRACKET.equals(value) && isLegacyTableHint(tokens, index) ? index : -1;
+    }
+
+    private static int skipParenthesized(List<SqlToken> tokens, int openBracketIndex) {
+        // 分词已把引号内容合成一个 token，字符串字面量 / 引用标识符里的 ( ) 不会单独出现，
+        // 所以这里只数真正的括号 token 即可。
+        int depth = 0;
+        int index = openBracketIndex;
+        while (hasMoreTokens(tokens, index)) {
+            String value = tokens.get(index++).getValue();
+            if (StringPool.LEFT_BRACKET.equals(value)) {
+                depth++;
+            } else if (StringPool.RIGHT_BRACKET.equals(value)) {
+                depth--;
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return index;
     }
 
     private static boolean hasMoreTokens(List<SqlToken> tokens, int index) {

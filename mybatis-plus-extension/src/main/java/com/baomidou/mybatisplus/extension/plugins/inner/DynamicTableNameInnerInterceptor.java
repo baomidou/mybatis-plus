@@ -31,6 +31,7 @@ import org.apache.ibatis.session.RowBounds;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -115,10 +116,16 @@ public class DynamicTableNameInnerInterceptor implements InnerInterceptor {
         TableNameParser parser = new TableNameParser(sql);
         List<TableNameParser.SqlToken> names = new ArrayList<>();
         parser.accept(names::add);
+        // accept() 会先上报派生表后面的外层表，再由外层循环上报派生表里的表，
+        // 上报顺序不一定按位置递增；改写必须按位置顺序进行，否则会越界。
+        names.sort(Comparator.comparingInt(TableNameParser.SqlToken::getStart));
         StringBuilder builder = new StringBuilder();
         int last = 0;
         for (TableNameParser.SqlToken name : names) {
             int start = name.getStart();
+            if (start < last) {
+                continue;
+            }
             if (start != last) {
                 builder.append(sql, last, start);
                 builder.append(tableNameHandler.dynamicTableName(sql, name.getValue()));

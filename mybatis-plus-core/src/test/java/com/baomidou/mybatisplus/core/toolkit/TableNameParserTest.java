@@ -4,9 +4,11 @@ import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -448,6 +450,86 @@ public class TableNameParserTest {
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1"));
         sql = "ALTER TABLE table1 ADD FULLTEXT INDEX `a`(`a`)";
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1"));
+    }
+
+    @Test
+    void shouldParseMultiTablesWithAsAliases() {
+        String sql = "SELECT t1.id, t2.name FROM table1 AS t1, table2 as t2 WHERE t1.id = t2.id";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldParseMultiTablesWithMixedAliases() {
+        String sql1 = "SELECT * FROM table1, table2 t2, table3 AS t3 WHERE table1.id = t2.id";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+
+        String sql2 = "SELECT * FROM table1 t1, table2, table3 WHERE t1.id = table2.id";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+
+        String sql3 = "SELECT * FROM table1 AS t1, table2 t2, table3 WHERE t1.id = t2.id";
+        assertThat(new TableNameParser(sql3).tables()).isEqualTo(asSet("table1", "table2", "table3"));
+    }
+
+    @Test
+    void shouldNotTreatClosingParenBeforeCommaAsAlias() {
+        String sql = "WITH cte1 AS (SELECT * FROM table1), cte2 AS (SELECT * FROM table2) SELECT * FROM cte1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2", "cte1"));
+    }
+
+    @Test
+    void shouldParseOuterTablesAfterDerivedTable() {
+        String sql1 = "SELECT * FROM (SELECT * FROM table1), table2";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("table1", "table2"));
+
+        String sql2 = "SELECT * FROM (SELECT * FROM table1) AS sub, table2 AS t2";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldIgnoreTableValuedFunctionsInFromClause() {
+        String sql1 = "SELECT u.id, j.value FROM t_user AS u, json_each(u.tags) AS j";
+        assertThat(new TableNameParser(sql1).tables()).isEqualTo(asSet("t_user"));
+
+        String sql2 = "SELECT u.id, j.value, o.id FROM json_each(u.tags) AS j, t_user AS u, t_order o";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("t_user", "t_order"));
+
+        String sql3 = "SELECT * FROM t_user (NOLOCK)";
+        assertThat(new TableNameParser(sql3).tables()).isEqualTo(asSet("t_user"));
+
+        String sql4 = "SELECT * FROM t_user (NOLOCK), t_order (READPAST)";
+        assertThat(new TableNameParser(sql4).tables()).isEqualTo(asSet("t_user", "t_order"));
+    }
+
+    @Test
+    void shouldVisitDerivedAndOuterTablesInSqlOrder() {
+        List<String> names = new ArrayList<>();
+        new TableNameParser("SELECT * FROM (SELECT * FROM table1), table2")
+                .accept(token -> names.add(token.getValue()));
+        assertThat(names).containsExactly("table1", "table2");
+    }
+
+    @Test
+    void shouldIgnoreParenthesisInsideStringLiteralInDerivedTable() {
+        // Codex review on PR #7353 (2026-12-02): '(' inside a string literal must not count as a bracket.
+        String sql = "SELECT * FROM (SELECT '(' AS label FROM table1), table2";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+
+        String sql2 = "SELECT * FROM (SELECT 'a,b' AS label FROM table1), table2";
+        assertThat(new TableNameParser(sql2).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldParseTablesWithQuotedAliasContainingComma() {
+        // Codex review on PR #7353 (2026-12-02): the comma inside "a,b" is part of the alias, not a table separator.
+        String sql = "SELECT * FROM table1 AS \"a,b\", table2";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("table1", "table2"));
+    }
+
+    @Test
+    void shouldReturnEmptyForBlankOrCommentOnlySql() {
+        assertThat(new TableNameParser("").tables()).isEmpty();
+        assertThat(new TableNameParser("   ").tables()).isEmpty();
+        assertThat(new TableNameParser("-- only a comment").tables()).isEmpty();
     }
 
     private static Collection<String> asSet(String... a) {
