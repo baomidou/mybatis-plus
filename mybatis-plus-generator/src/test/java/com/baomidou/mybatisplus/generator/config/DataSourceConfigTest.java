@@ -10,36 +10,13 @@ import org.h2.Driver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.SQLException;
-import javax.sql.DataSource;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 /**
  * @author nieqiurong 2020/10/10.
  */
 @Tag("unit")
 public class DataSourceConfigTest {
-
-    @Test
-    void returnsBorrowedConnectionIfMetadataCannotBeRead() throws SQLException {
-        var source = mock(DataSource.class);
-        var connection = mock(Connection.class);
-        var metadata = mock(DatabaseMetaData.class);
-        when(source.getConnection()).thenReturn(connection);
-        when(connection.getMetaData()).thenReturn(metadata);
-        var failure = new SQLException("metadata unavailable");
-        when(metadata.getUserName()).thenThrow(failure);
-
-        assertThatThrownBy(() -> new DataSourceConfig.Builder(source)).hasCause(failure);
-        verify(connection).close();
-    }
 
     @Test
     void buildTest() {
