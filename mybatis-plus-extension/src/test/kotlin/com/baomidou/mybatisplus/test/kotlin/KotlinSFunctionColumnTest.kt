@@ -89,6 +89,17 @@ class KotlinSFunctionColumnTest {
     }
 
     @Test
+    fun `java LambdaQueryWrapper resolves repeated kotlin getter method reference`() {
+        TableInfoHelper.initTableInfo(MapperBuilderAssistant(MybatisConfiguration(), ""), PermissionDO::class.java)
+        val wrapper = LambdaQueryWrapper(PermissionDO::class.java)
+            .eq(PermissionDO::getBizType, 1)
+            .select(PermissionDO::getBizType)
+
+        assertThat(wrapper.sqlSelect).isEqualTo("biz_type")
+        assertThat(wrapper.sqlSegment).contains("biz_type =")
+    }
+
+    @Test
     fun `resolves column from is-prefixed boolean property reference`() {
         TableInfoHelper.initTableInfo(MapperBuilderAssistant(MybatisConfiguration(), ""), Account::class.java)
         val sql = LambdaQueryWrapper(Account::class.java)

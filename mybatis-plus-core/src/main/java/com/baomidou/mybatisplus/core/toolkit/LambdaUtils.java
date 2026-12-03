@@ -107,7 +107,7 @@ public final class LambdaUtils {
             // 2.2 Kotlin 引用 Java getter（如 UserDO::getName）时会编译出形如 enclosing$getName 的合成适配方法，
             //     此时没有捕获 KProperty，从合成方法名末段还原出 getter 名
             String implMethodName = lambda.getImplMethodName();
-            // 普通 Java getter 方法名不包含 '$'，先做字符门控避免进入 Kotlin 适配逻辑。
+            // 常规 Java getter（如 getName）可直接跳过 Kotlin 适配逻辑。
             if (implMethodName.indexOf('$') >= 0) {
                 String kotlinGetter = kotlinGetterAdapterName(implMethodName);
                 if (kotlinGetter != null) {
@@ -184,19 +184,38 @@ public final class LambdaUtils {
     }
 
     /**
-     * 从 invokedynamic 合成适配方法名中还原 getter 名。
-     * <p>
-     * Kotlin 引用 Java getter（如 {@code UserDO::getName}）时会编译出形如 {@code enclosing$getName} 的合成方法， <br>
-     * 其末段即真实的 getter 名。仅当方法名含 {@code $} 且末段形如 getXxx/isXxx/setXxx 时才识别， <br>
-     * 以免影响普通 Java 方法引用（其 implMethodName 直接就是 getName，无 {@code $}）。
+     * 从 Kotlin 为 Java getter 引用生成的适配方法名中提取 getter 名。
+     * <ul>
+     * <li>对于 {@code enclosing$getName}，取最后一个 {@code $} 之后的 {@code getName}。</li>
+     * <li>对于 {@code enclosing$getName$0}，先去掉 Kotlin 2.4 为重复引用追加的数字后缀 {@code $0}，再按同样规则取 {@code getName}。</li>
+     * </ul>
+     * 提取出的名称须符合 {@code getXxx}、{@code isXxx} 或 {@code setXxx} 的格式，否则返回 {@code null}。
      */
     private static String kotlinGetterAdapterName(String implMethodName) {
-        int idx = implMethodName.lastIndexOf('$');
-        if (idx <= 0) {
+        int end = implMethodName.length();
+        int separator = implMethodName.lastIndexOf('$');
+        if (separator > 0 && isNumericSuffix(implMethodName, separator + 1)) {
+            end = separator;
+            separator = implMethodName.lastIndexOf('$', end - 1);
+        }
+        if (separator <= 0) {
             return null;
         }
-        String candidate = implMethodName.substring(idx + 1);
+        String candidate = implMethodName.substring(separator + 1, end);
         return isGetterName(candidate) ? candidate : null;
+    }
+
+    private static boolean isNumericSuffix(String name, int start) {
+        if (start == name.length()) {
+            return false;
+        }
+        for (int i = start; i < name.length(); i++) {
+            char digit = name.charAt(i);
+            if (digit < '0' || digit > '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean isGetterName(String name) {
