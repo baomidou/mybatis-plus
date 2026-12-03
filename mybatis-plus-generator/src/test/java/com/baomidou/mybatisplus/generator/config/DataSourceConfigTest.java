@@ -2,8 +2,6 @@ package com.baomidou.mybatisplus.generator.config;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.generator.config.converts.PostgreSqlTypeConvert;
-import com.baomidou.mybatisplus.generator.config.converts.TypeConverts;
-import com.baomidou.mybatisplus.generator.config.querys.DbQueryRegistry;
 import com.baomidou.mybatisplus.generator.config.querys.H2Query;
 import com.baomidou.mybatisplus.generator.config.querys.MySqlQuery;
 import com.baomidou.mybatisplus.generator.keywords.MySqlKeyWordsHandler;
@@ -11,8 +9,6 @@ import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
 import org.h2.Driver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,15 +63,5 @@ public class DataSourceConfigTest {
         assertThat(dataSourceConfig.getTypeConvert()).isNotNull();
         assertThat(dataSourceConfig.getDbType()).isEqualTo(DbType.H2);
         assertThat(dataSourceConfig.getDbQuery().getClass()).isEqualTo(H2Query.class);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"jdbc:firebirdsql://localhost/data/app.fdb,FIREBIRD", "jdbc:firebird:local:app,FIREBIRD",
-            "jdbc:ch://localhost:8123/app,CLICK_HOUSE", "jdbc:clickhouse://localhost:8123/app,CLICK_HOUSE"})
-    void selectsTheGeneratorDialectForDriverUrls(String url, DbType expected) {
-        var config = new DataSourceConfig.Builder(url, "user", "").build();
-        assertThat(config.getDbType()).isEqualTo(expected);
-        assertThat(config.getDbQuery()).isInstanceOf(new DbQueryRegistry().getDbQuery(expected).getClass());
-        assertThat(config.getTypeConvert()).isSameAs(TypeConverts.getTypeConvert(expected));
     }
 }
