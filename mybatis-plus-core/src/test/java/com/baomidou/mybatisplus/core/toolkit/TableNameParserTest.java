@@ -503,7 +503,8 @@ public class TableNameParserTest {
     @Test
     void shouldVisitDerivedAndOuterTablesInSqlOrder() {
         List<String> names = new ArrayList<>();
-        new TableNameParser("SELECT * FROM (SELECT * FROM table1), table2").accept(token -> names.add(token.getValue()));
+        new TableNameParser("SELECT * FROM (SELECT * FROM table1), table2")
+                .accept(token -> names.add(token.getValue()));
         assertThat(names).containsExactly("table1", "table2");
     }
 

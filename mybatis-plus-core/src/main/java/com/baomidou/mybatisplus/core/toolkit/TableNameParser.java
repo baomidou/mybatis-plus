@@ -72,8 +72,8 @@ public final class TableNameParser {
 
     // SQL Server 省略 WITH 时可单独使用的表提示。
     private static final Set<String> LEGACY_TABLE_HINTS = new HashSet<>(Arrays.asList(
-            "NOLOCK", "READUNCOMMITTED", "UPDLOCK", "REPEATABLEREAD", "SERIALIZABLE", "READCOMMITTED",
-            "TABLOCK", "TABLOCKX", "PAGLOCK", "ROWLOCK", "NOWAIT", "READPAST", "XLOCK", "SNAPSHOT", "NOEXPAND"));
+            "NOLOCK", "READUNCOMMITTED", "UPDLOCK", "REPEATABLEREAD", "SERIALIZABLE", "READCOMMITTED", "TABLOCK",
+            "TABLOCKX", "PAGLOCK", "ROWLOCK", "NOWAIT", "READPAST", "XLOCK", "SNAPSHOT", "NOEXPAND"));
 
     /**
      * 从 SQL 语句中提取出 所有的 SQL Token
@@ -342,10 +342,9 @@ public final class TableNameParser {
             if (TOKEN_AS.equalsIgnoreCase(next)) {
                 index += 2; // 引号包裹的别名同样是单个 token。
             } else if (!StringPool.COMMA.equals(next) && !StringPool.RIGHT_BRACKET.equals(next)
-                    && tableHintOpening(tokens, index) < 0
-                    && hasMoreTokens(tokens, index + 1)
+                    && tableHintOpening(tokens, index) < 0 && hasMoreTokens(tokens, index + 1)
                     && (StringPool.COMMA.equals(tokens.get(index + 1).getValue())
-                    || tableHintOpening(tokens, index + 1) >= 0)) {
+                            || tableHintOpening(tokens, index + 1) >= 0)) {
                 index++; // 隐式别名
             }
             int hintOpening = tableHintOpening(tokens, index);
