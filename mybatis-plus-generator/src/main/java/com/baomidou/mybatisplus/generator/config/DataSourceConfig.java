@@ -33,6 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
@@ -391,14 +392,24 @@ public class DataSourceConfig {
             this.dataSourceConfig.dataSource = dataSource;
             try {
                 Connection conn = dataSource.getConnection();
-                this.dataSourceConfig.url = conn.getMetaData().getURL();
                 try {
-                    this.dataSourceConfig.schemaName = conn.getSchema();
-                } catch (Throwable exception) {
-                    // ignore 如果使用低版本的驱动，这里由于是1.7新增的方法，所以会报错，如果驱动太低，需要自行指定了。
+                    DatabaseMetaData metadata = conn.getMetaData();
+                    this.dataSourceConfig.url = metadata.getURL();
+                    try {
+                        this.dataSourceConfig.schemaName = conn.getSchema();
+                    } catch (Throwable exception) {
+                        // 旧驱动可能未实现 JDBC 4.1 的 getSchema。
+                    }
+                    this.dataSourceConfig.username = metadata.getUserName();
+                    this.dataSourceConfig.connection = conn;
+                } catch (SQLException | RuntimeException | Error failure) {
+                    try {
+                        conn.close();
+                    } catch (SQLException closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                    }
+                    throw failure;
                 }
-                this.dataSourceConfig.connection = conn;
-                this.dataSourceConfig.username = conn.getMetaData().getUserName();
             } catch (SQLException ex) {
                 throw new RuntimeException(ex);
             }
