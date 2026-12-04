@@ -209,6 +209,42 @@ public class TableNameParserTest {
     }
 
     @Test
+    public void shouldParseMultiTableDelete() {
+        String sql = "DELETE o, i FROM t_order o JOIN t_order_item i ON o.id = i.order_id";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item"));
+    }
+
+    @Test
+    public void shouldParseSingleTableDeleteWithJoin() {
+        String sql = "DELETE t_order FROM t_order JOIN t_order_item ON t_order.id = t_order_item.order_id";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item"));
+    }
+
+    @Test
+    public void shouldNotTreatSubQueryFromAsMultiTableDelete() {
+        String sql = "DELETE t_order WHERE id IN (SELECT order_id FROM t_order_archive)";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+    }
+
+    @Test
+    public void shouldParseMultiTableUpdate() {
+        String sql = "UPDATE t_order, t_order_item SET t_order.status = 1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item"));
+    }
+
+    @Test
+    public void shouldParseMultiTableUpdateWithAliases() {
+        String sql = "UPDATE t_order o, t_order_item i SET o.status = 1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item"));
+    }
+
+    @Test
+    public void shouldNotTreatSetColumnsAsTables() {
+        String sql = "UPDATE t_order SET status = 1, amount = 2 WHERE id = 1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+    }
+
+    @Test
     public void shouldParseTableFromAlter() {
         String sql = "ALTER TABLE Persons ADD UNIQUE (P_Id)";
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("Persons"));

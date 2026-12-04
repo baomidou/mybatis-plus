@@ -57,6 +57,7 @@ public final class TableNameParser {
     private static final String KEYWORD_UPDATE = "update";
     private static final String KEYWORD_STRAIGHT_JOIN = "straight_join";
     private static final String KEYWORD_DUPLICATE = "duplicate";
+    private static final String KEYWORD_WHERE = "where";
 
     private static final List<String> concerned = Arrays
             .asList(KEYWORD_TABLE, KEYWORD_INTO, KEYWORD_JOIN, KEYWORD_USING, KEYWORD_UPDATE, KEYWORD_STRAIGHT_JOIN);
@@ -215,6 +216,12 @@ public final class TableNameParser {
                             next = tokens.get(index++);
                         }
                         visitNameToken(next, collect);
+                        // MERGE 语句里的 UPDATE 直接跟 SET（WHEN MATCHED THEN UPDATE SET ...），没有表列表；
+                        // UPDATE (SELECT ...) t SET ... 的括号内容交给主循环里的 FROM / JOIN 处理。
+                        if (TOKEN_UPDATE.equalsIgnoreCase(current) && !TOKEN_SET.equalsIgnoreCase(next.getValue())
+                                && !StringPool.LEFT_BRACKET.equals(next.getValue())) {
+                            index = processUpdateTableList(tokens, index, collect);
+                        }
                     }
                 }
             }
@@ -255,9 +262,87 @@ public final class TableNameParser {
      */
     private static boolean isOracleSpecialDelete(String current, List<SqlToken> tokens, int index) {
         if (TOKEN_DELETE.equalsIgnoreCase(current)) {
-            if (hasMoreTokens(tokens, index++)) {
-                String next = tokens.get(index).getValue();
-                return !KEYWORD_FROM.equalsIgnoreCase(next) && !StringPool.ASTERISK.equals(next);
+            if (hasMoreTokens(tokens, index + 1)) {
+                String next = tokens.get(index + 1).getValue();
+                // 顶层出现 FROM 的是 MySQL 的多表删除（DELETE t1, t2 FROM ... / DELETE t1 FROM ...），
+                // 要按普通语句继续解析，否则只会报出 DELETE 后面的别名或第一张表。
+                // 子查询里的 FROM 处于括号内，不影响这里的判断。
+                return !KEYWORD_FROM.equalsIgnoreCase(next) && !StringPool.ASTERISK.equals(next)
+                        && !hasTopLevelFrom(tokens, index + 1);
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 继续解析 UPDATE 的多表列表（{@code UPDATE t1, t2 SET ...}）。
+     * <p>
+     * 只收集逗号分隔的表名，遇到 {@code SET} / {@code WHERE} 立即返回，避免把 SET 后面用逗号分隔的列名当成表名。
+     *
+     * @param tokens token 列表
+     * @param index 当前下标（紧跟第一张表或它的别名）
+     * @param visitor 表名访问器
+     * @return 停止位置的下标
+     */
+    private static int processUpdateTableList(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
+        boolean expectTable = false;
+        int depth = 0;
+        while (hasMoreTokens(tokens, index)) {
+            String value = tokens.get(index).getValue();
+            if (StringPool.LEFT_BRACKET.equals(value)) {
+                depth++;
+                index++;
+                continue;
+            }
+            if (StringPool.RIGHT_BRACKET.equals(value)) {
+                depth--;
+                index++;
+                continue;
+            }
+            // 括号内是子查询（如 UPDATE (SELECT ...) t SET ...），其中的逗号不是表分隔符。
+            if (depth > 0) {
+                index++;
+                continue;
+            }
+            if (TOKEN_SET.equalsIgnoreCase(value) || KEYWORD_WHERE.equalsIgnoreCase(value)) {
+                return index;
+            }
+            if (StringPool.COMMA.equals(value)) {
+                expectTable = true;
+                index++;
+                continue;
+            }
+            if (TOKEN_AS.equalsIgnoreCase(value)) {
+                index += 2; // 跳过 AS 与别名
+                expectTable = false;
+                continue;
+            }
+            if (expectTable) {
+                visitNameToken(tokens.get(index), visitor);
+                expectTable = false;
+            }
+            index++;
+        }
+        return index;
+    }
+
+    /**
+     * 从指定位置开始，判断括号深度为 0 的位置是否出现 FROM。
+     *
+     * @param tokens token 列表
+     * @param fromIndex 起始下标
+     * @return 顶层存在 FROM 时返回 true
+     */
+    private static boolean hasTopLevelFrom(List<SqlToken> tokens, int fromIndex) {
+        int depth = 0;
+        for (int i = fromIndex; i < tokens.size(); i++) {
+            String value = tokens.get(i).getValue();
+            if (StringPool.LEFT_BRACKET.equals(value)) {
+                depth++;
+            } else if (StringPool.RIGHT_BRACKET.equals(value)) {
+                depth--;
+            } else if (depth == 0 && KEYWORD_FROM.equalsIgnoreCase(value)) {
+                return true;
             }
         }
         return false;
