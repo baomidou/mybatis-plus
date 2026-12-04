@@ -37,14 +37,19 @@ import net.sf.jsqlparser.expression.operators.conditional.XorExpression;
 import net.sf.jsqlparser.expression.operators.relational.Between;
 import net.sf.jsqlparser.expression.operators.relational.ComparisonOperator;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
+import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.expression.operators.relational.IsNullExpression;
 import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
+import net.sf.jsqlparser.expression.operators.relational.SimilarToExpression;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.delete.Delete;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.update.Update;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
@@ -113,6 +118,14 @@ public class BlockAttackInnerInterceptor extends JsqlParserSupport implements In
 
         if (where instanceof LikeExpression) {
             return matchConstantLike((LikeExpression) where);
+        }
+
+        if (where instanceof SimilarToExpression) {
+            return matchConstantSimilarTo((SimilarToExpression) where);
+        }
+
+        if (where instanceof ExistsExpression) {
+            return matchConstantExists((ExistsExpression) where);
         }
 
         if (where instanceof ComparisonOperator) {
@@ -288,6 +301,44 @@ public class BlockAttackInnerInterceptor extends JsqlParserSupport implements In
      */
     private Boolean matchConstantLike(LikeExpression like) {
         return isLiteral(like.getLeftExpression()) && isLiteral(like.getRightExpression()) ? Boolean.TRUE : null;
+    }
+
+    /**
+     * 判断 SIMILAR TO 条件是否只由字面量组成. <br>
+     * JSqlParser 4.9 未把 SIMILAR TO 归入比较运算符, 这里与 LIKE 保持一致, 避免不同版本放行结果不同.
+     *
+     * @param similarTo SIMILAR TO 表达式
+     * @return 只由字面量组成返回 {@code true},涉及字段、参数或其他表达式返回 {@code null} 交由原有逻辑处理
+     */
+    private Boolean matchConstantSimilarTo(SimilarToExpression similarTo) {
+        return isLiteral(similarTo.getLeftExpression()) && isLiteral(similarTo.getRightExpression())
+                ? Boolean.TRUE
+                : null;
+    }
+
+    /**
+     * 判断 EXISTS 子查询是否恒返回至少一行.
+     * <p>
+     * 子查询不带 FROM、WHERE、GROUP BY、HAVING、LIMIT 等子句时, 行数只由常量决定, 恒为一行, 因此 EXISTS 恒真; 子查询依赖表数据或无法识别时返回 {@code null}.
+     *
+     * @param exists EXISTS 表达式
+     * @return 恒真返回 {@code true},恒假返回 {@code false},无法确定返回 {@code null}
+     */
+    private Boolean matchConstantExists(ExistsExpression exists) {
+        if (!(exists.getRightExpression() instanceof ParenthesedSelect)) {
+            return null;
+        }
+        Select select = ((ParenthesedSelect) exists.getRightExpression()).getSelect();
+        if (!(select instanceof PlainSelect)) {
+            return null;
+        }
+        PlainSelect plainSelect = (PlainSelect) select;
+        if (plainSelect.getFromItem() != null || plainSelect.getWhere() != null || plainSelect.getGroupBy() != null
+                || plainSelect.getHaving() != null || plainSelect.getLimit() != null
+                || plainSelect.getOffset() != null) {
+            return null;
+        }
+        return !exists.isNot();
     }
 
     /**

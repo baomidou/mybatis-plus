@@ -352,6 +352,37 @@ class BlockAttackInnerInterceptorTest {
         }
     }
 
+    @Test
+    void constantExistsCondition() {
+        for (String statement : RECORDS_STATEMENTS) {
+            // 子查询不带 FROM / WHERE 时恒返回一行, EXISTS 恒真
+            assertBlocked(statement + " where exists (select 1)");
+            assertBlocked(statement + " where exists (select 1 = 1)");
+            assertBlocked(statement + " where exists (select 1) or id = ?");
+            assertBlocked(statement + " where exists (select 1) and 1 = 1");
+            assertBlocked(statement + " where (exists (select 1))");
+
+            // NOT EXISTS 恒假, 无法全表命中
+            assertAllowed(statement + " where not exists (select 1)");
+
+            // 子查询依赖表数据时静态无法判定
+            assertAllowed(statement + " where exists (select 1 from records)");
+            assertAllowed(statement + " where exists (select 1 where id = 1)");
+            assertAllowed(statement + " where exists (select 1 union select 2)");
+            assertAllowed(statement + " where exists (select 1 limit 0)");
+            assertAllowed(statement + " where exists (select 1) and id = ?");
+        }
+    }
+
+    @Test
+    void constantSimilarToCondition() {
+        for (String statement : RECORDS_STATEMENTS) {
+            // 各 JSqlParser 版本对 SIMILAR TO 的解析不同, 只由字面量组成时统一按恒真处理
+            assertBlocked(statement + " where 'abc' similar to 'a%'");
+            assertAllowed(statement + " where name similar to 'a%'");
+        }
+    }
+
     void assertBlocked(String sql) {
         assertThatThrownBy(() -> interceptor.parserSingle(sql, null)).as(sql).isInstanceOf(MybatisPlusException.class);
     }
