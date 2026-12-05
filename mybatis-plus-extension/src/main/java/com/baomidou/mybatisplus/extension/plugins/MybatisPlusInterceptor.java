@@ -40,6 +40,8 @@ import java.util.*;
 @SuppressWarnings({"rawtypes"})
 @Intercepts({@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}),
         @Signature(type = StatementHandler.class, method = "getBoundSql", args = {}),
+        @Signature(type = Executor.class, method = "queryCursor", args = {MappedStatement.class, Object.class,
+                RowBounds.class}),
         @Signature(type = Executor.class, method = "update", args = {MappedStatement.class, Object.class}),
         @Signature(type = Executor.class, method = "query", args = {MappedStatement.class, Object.class,
                 RowBounds.class, ResultHandler.class}),
@@ -55,36 +57,19 @@ public class MybatisPlusInterceptor implements Interceptor {
         Object target = invocation.getTarget();
         Object[] args = invocation.getArgs();
         if (target instanceof Executor) {
-            final Executor executor = (Executor) target;
-            Object parameter = args[1];
-            boolean isUpdate = args.length == 2;
-            MappedStatement ms = (MappedStatement) args[0];
-            if (!isUpdate && ms.getSqlCommandType() == SqlCommandType.SELECT) {
-                RowBounds rowBounds = (RowBounds) args[2];
-                ResultHandler resultHandler = (ResultHandler) args[3];
-                BoundSql boundSql;
-                if (args.length == 4) {
-                    boundSql = ms.getBoundSql(parameter);
-                } else {
-                    // 几乎不可能走进这里面,除非使用Executor的代理对象调用query[args[6]]
-                    boundSql = (BoundSql) args[5];
-                }
-                for (InnerInterceptor query : interceptors) {
-                    if (!query.willDoQuery(executor, ms, parameter, rowBounds, resultHandler, boundSql)) {
-                        return Collections.emptyList();
-                    }
-                    query.beforeQuery(executor, ms, parameter, rowBounds, resultHandler, boundSql);
-                }
-                CacheKey cacheKey = executor.createCacheKey(ms, parameter, rowBounds, boundSql);
-                return executor.query(ms, parameter, rowBounds, resultHandler, cacheKey, boundSql);
-            } else if (isUpdate) {
-                for (InnerInterceptor update : interceptors) {
-                    if (!update.willDoUpdate(executor, ms, parameter)) {
-                        return -1;
-                    }
-                    update.beforeUpdate(executor, ms, parameter);
-                }
+            if (args.length != 2) {
+                return ReusableWriteHandler.query(this, invocation);
             }
+            Executor executor = (Executor) target;
+            MappedStatement ms = (MappedStatement) args[0];
+            Object parameter = args[1];
+            for (InnerInterceptor update : interceptors) {
+                if (!update.willDoUpdate(executor, ms, parameter)) {
+                    return -1;
+                }
+                update.beforeUpdate(executor, ms, parameter);
+            }
+            return ReusableWriteHandler.update(invocation, ms, this);
         } else {
             // StatementHandler
             final StatementHandler sh = (StatementHandler) target;
@@ -104,9 +89,39 @@ public class MybatisPlusInterceptor implements Interceptor {
         return invocation.proceed();
     }
 
+    Object query(Invocation invocation) throws Throwable {
+        Object[] args = invocation.getArgs();
+        MappedStatement ms = (MappedStatement) args[0];
+        if (args.length == 3 || ms.getSqlCommandType() != SqlCommandType.SELECT) {
+            return invocation.proceed();
+        }
+        Executor executor = (Executor) invocation.getTarget();
+        Object parameter = args[1];
+        RowBounds rowBounds = (RowBounds) args[2];
+        ResultHandler resultHandler = (ResultHandler) args[3];
+        BoundSql boundSql;
+        if (args.length == 4) {
+            boundSql = ms.getBoundSql(parameter);
+        } else {
+            // 几乎不可能走进这里面,除非使用Executor的代理对象调用query[args[6]]
+            boundSql = (BoundSql) args[5];
+        }
+        for (InnerInterceptor query : interceptors) {
+            if (!query.willDoQuery(executor, ms, parameter, rowBounds, resultHandler, boundSql)) {
+                return Collections.emptyList();
+            }
+            query.beforeQuery(executor, ms, parameter, rowBounds, resultHandler, boundSql);
+        }
+        CacheKey cacheKey = executor.createCacheKey(ms, parameter, rowBounds, boundSql);
+        return executor.query(ms, parameter, rowBounds, resultHandler, cacheKey, boundSql);
+    }
+
     @Override
     public Object plugin(Object target) {
-        if (target instanceof Executor || target instanceof StatementHandler) {
+        if (target instanceof StatementHandler) {
+            return ReusableWriteHandler.wrap((StatementHandler) target, this);
+        }
+        if (target instanceof Executor) {
             return Plugin.wrap(target, this);
         }
         return target;

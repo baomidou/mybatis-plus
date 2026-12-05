@@ -101,7 +101,7 @@ public interface InnerInterceptor {
     /**
      * {@link StatementHandler#prepare(Connection, Integer)} 操作前置处理
      * <p>
-     * 改改sql啥的
+     * 动态表名与其他 MP 钩子按代理调用顺序执行。对于可确定物理 SQL 的 BATCH 和 REUSE 写入， 本方法在复用判断前执行一次；若原生插件仍可改变语句，则在实际 prepare 时执行。
      *
      * @param sh StatementHandler(可能是代理对象)
      * @param connection Connection
