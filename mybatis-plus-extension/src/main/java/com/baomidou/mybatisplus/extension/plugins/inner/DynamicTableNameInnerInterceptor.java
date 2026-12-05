@@ -95,6 +95,31 @@ public class DynamicTableNameInnerInterceptor implements InnerInterceptor {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * {@link org.apache.ibatis.executor.BatchExecutor} 和 {@link org.apache.ibatis.executor.ReuseExecutor} 在准备语句之前先比较
+     * SQL 来复用语句，比较发生在 {@link StatementHandler#getBoundSql()} 阶段。表名如果只在 {@link #beforePrepare} 改写，两次调用看到的 都是改写前的逻辑
+     * SQL，第二条记录会复用第一条记录的语句，写进上个月的物理表（issue #7371）。
+     * <p>
+     * 这里提前改写，让执行器比较到的是真实的物理表名；改写后打上标记，{@link #beforePrepare} 不会二次改写。
+     */
+    @Override
+    public void beforeGetBoundSql(StatementHandler sh) {
+        PluginUtils.MPStatementHandler mpSh = PluginUtils.mpStatementHandler(sh);
+        BoundSql boundSql = mpSh.boundSql();
+        if (boundSql.hasAdditionalParameter(DYNAMIC_TABLE_NAME_ALREADY_PARSED)) {
+            return;
+        }
+        MappedStatement ms = mpSh.mappedStatement();
+        if (InterceptorIgnoreHelper.willIgnoreDynamicTableName(ms.getId())) {
+            return;
+        }
+        PluginUtils.MPBoundSql mpBs = mpSh.mPBoundSql();
+        mpBs.sql(this.changeTable(mpBs.sql()));
+        boundSql.setAdditionalParameter(DYNAMIC_TABLE_NAME_ALREADY_PARSED, true);
+    }
+
     public String changeTable(String sql) {
         try {
             return processTableName(sql);
