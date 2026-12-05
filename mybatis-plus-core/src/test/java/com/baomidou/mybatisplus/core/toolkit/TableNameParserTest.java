@@ -413,6 +413,15 @@ public class TableNameParserTest {
                         "explain plan set statement_id = 'my SELECT plan' for update mp set status = 1 where id = 1")
                         .tables())
                 .isEqualTo(asSet("mp"));
+        assertThat(
+                new TableNameParser(
+                        "explain plan set statement_id = q'[it's SELECT plan]' for update mp set status = 1 where id = 1")
+                        .tables())
+                .isEqualTo(asSet("mp"));
+        assertThat(
+                new TableNameParser("with p as (values ($$it's SELECT plan$$)) select * from mp for update nowait")
+                        .tables())
+                .isEqualTo(asSet("mp"));
     }
 
     @Test
