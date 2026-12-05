@@ -218,10 +218,21 @@ public final class TableNameParser {
                         visitNameToken(next, collect);
                         // MERGE 语句里的 UPDATE 直接跟 SET（WHEN MATCHED THEN UPDATE SET ...），没有表列表；
                         // UPDATE (SELECT ...) t SET ... 的括号内容交给主循环里的 FROM / JOIN 处理。
+                        // 逗号表列表只就地补收，不动主循环下标，否则后面的 JOIN 与子查询 FROM 会被整段跳过。
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && !TOKEN_SET.equalsIgnoreCase(next.getValue())
                                 && !StringPool.LEFT_BRACKET.equals(next.getValue())) {
-                            index = processUpdateTableList(tokens, index, collect);
+                            collectUpdateTableList(tokens, index, collect);
                         }
+                    }
+                }
+            }
+            // MySQL 多表删除：DELETE 与顶层 FROM 之间的删除目标也要回调，否则动态表名只改 FROM 一侧，
+            // 生成 DELETE t_order FROM t_order_r 这种目标与表不一致的 SQL。目标是别名时（DELETE o FROM t_order o）
+            // 与 FROM 上报表名对不上，自然被跳过。
+            if (TOKEN_DELETE.equalsIgnoreCase(first)) {
+                for (SqlToken target : deleteTargets(tokens)) {
+                    if (containsTableName(names, target)) {
+                        visitNameToken(target, collect);
                     }
                 }
             }
@@ -275,17 +286,16 @@ public final class TableNameParser {
     }
 
     /**
-     * 继续解析 UPDATE 的多表列表（{@code UPDATE t1, t2 SET ...}）。
+     * 补收 UPDATE 逗号表列表里的表名（{@code UPDATE t1, t2 SET ...}）。
      * <p>
-     * 只收集逗号分隔的表名，遇到 {@code SET} / {@code WHERE} 立即返回，避免把 SET 后面用逗号分隔的列名当成表名。
+     * 只在上报第一张表之后补收逗号后面的表项，不推进主循环下标：JOIN、子查询 FROM 仍由主循环解析。
+     * 逗号后面是派生表时（{@code UPDATE t1, (SELECT ...) t SET ...}），括号内容交给主循环， 括号后面的隐式别名也不能当成表名上报。
      *
      * @param tokens token 列表
      * @param index 当前下标（紧跟第一张表或它的别名）
      * @param visitor 表名访问器
-     * @return 停止位置的下标
      */
-    private static int processUpdateTableList(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
-        boolean expectTable = false;
+    private static void collectUpdateTableList(List<SqlToken> tokens, int index, TableNameVisitor visitor) {
         int depth = 0;
         while (hasMoreTokens(tokens, index)) {
             String value = tokens.get(index).getValue();
@@ -299,31 +309,129 @@ public final class TableNameParser {
                 index++;
                 continue;
             }
-            // 括号内是子查询（如 UPDATE (SELECT ...) t SET ...），其中的逗号不是表分隔符。
-            if (depth > 0) {
+            if (TOKEN_SET.equalsIgnoreCase(value) || KEYWORD_WHERE.equalsIgnoreCase(value)) {
+                return;
+            }
+            if (depth > 0 || !StringPool.COMMA.equals(value)) {
                 index++;
                 continue;
             }
-            if (TOKEN_SET.equalsIgnoreCase(value) || KEYWORD_WHERE.equalsIgnoreCase(value)) {
-                return index;
+            // 逗号后面是下一张表：可能是派生表，也可能带 AS 或隐式别名。
+            index++;
+            if (!hasMoreTokens(tokens, index)) {
+                return;
+            }
+            String next = tokens.get(index).getValue();
+            if (StringPool.LEFT_BRACKET.equals(next)) {
+                index = skipTableAlias(tokens, skipParenthesized(tokens, index));
+                continue;
+            }
+            if (TOKEN_SET.equalsIgnoreCase(next) || KEYWORD_WHERE.equalsIgnoreCase(next)
+                    || KEYWORD_JOIN.equalsIgnoreCase(next) || KEYWORD_STRAIGHT_JOIN.equalsIgnoreCase(next)) {
+                // 逗号后面没有表名，不是合法的表列表，交给主循环兜底
+                continue;
+            }
+            visitNameToken(tokens.get(index), visitor);
+            index = skipTableAlias(tokens, index + 1);
+        }
+    }
+
+    /**
+     * 跳过表名后面的别名。
+     *
+     * @param tokens token 列表
+     * @param index 别名可能出现的下标
+     * @return 别名之后的下标
+     */
+    private static int skipTableAlias(List<SqlToken> tokens, int index) {
+        if (!hasMoreTokens(tokens, index)) {
+            return index;
+        }
+        String value = tokens.get(index).getValue();
+        if (TOKEN_AS.equalsIgnoreCase(value)) {
+            return Math.min(index + 2, tokens.size());
+        }
+        if (StringPool.LEFT_BRACKET.equals(value) || StringPool.RIGHT_BRACKET.equals(value)
+                || StringPool.COMMA.equals(value) || isTableListKeyword(value)) {
+            return index;
+        }
+        return index + 1;
+    }
+
+    /**
+     * 表列表里会出现的连接 / 赋值关键字，遇到它们时说明别名已经结束。
+     *
+     * @param value token 值
+     * @return 是关键字时返回 true
+     */
+    private static boolean isTableListKeyword(String value) {
+        return TOKEN_SET.equalsIgnoreCase(value) || KEYWORD_WHERE.equalsIgnoreCase(value)
+                || KEYWORD_JOIN.equalsIgnoreCase(value) || KEYWORD_STRAIGHT_JOIN.equalsIgnoreCase(value)
+                || "left".equalsIgnoreCase(value) || "right".equalsIgnoreCase(value) || "inner".equalsIgnoreCase(value)
+                || "outer".equalsIgnoreCase(value) || "cross".equalsIgnoreCase(value)
+                || "natural".equalsIgnoreCase(value) || "full".equalsIgnoreCase(value) || "on".equalsIgnoreCase(value)
+                || KEYWORD_USING.equalsIgnoreCase(value);
+    }
+
+    /**
+     * 收集 MySQL 多表删除的删除目标（{@code DELETE t1, t2 FROM ...} 中 DELETE 与顶层 FROM 之间的表名）。
+     *
+     * @param tokens token 列表
+     * @return 删除目标 token，按出现顺序
+     */
+    private static List<SqlToken> deleteTargets(List<SqlToken> tokens) {
+        List<SqlToken> targets = new ArrayList<>();
+        int index = 1;
+        boolean expectTarget = true;
+        while (hasMoreTokens(tokens, index)) {
+            String value = tokens.get(index).getValue();
+            if (KEYWORD_FROM.equalsIgnoreCase(value)) {
+                return targets;
             }
             if (StringPool.COMMA.equals(value)) {
-                expectTable = true;
+                expectTarget = true;
                 index++;
                 continue;
             }
-            if (TOKEN_AS.equalsIgnoreCase(value)) {
-                index += 2; // 跳过 AS 与别名
-                expectTable = false;
-                continue;
-            }
-            if (expectTable) {
-                visitNameToken(tokens.get(index), visitor);
-                expectTable = false;
+            if (expectTarget) {
+                if (isDeleteModifier(value)) {
+                    index++;
+                    continue;
+                }
+                targets.add(tokens.get(index));
+                expectTarget = false;
             }
             index++;
         }
-        return index;
+        return targets;
+    }
+
+    /**
+     * MySQL DELETE 的表名修饰符，出现在删除目标之前。
+     *
+     * @param value token 值
+     * @return 是修饰符时返回 true
+     */
+    private static boolean isDeleteModifier(String value) {
+        return "low_priority".equalsIgnoreCase(value) || "quick".equalsIgnoreCase(value)
+                || IGNORE.equalsIgnoreCase(value);
+    }
+
+    /**
+     * 判断 token 的值是否已经作为表名上报过。
+     *
+     * @param names 已收集的表名
+     * @param target 待判断的 token
+     * @return 已上报过同名表名时返回 true
+     */
+    private static boolean containsTableName(List<SqlToken> names, SqlToken target) {
+        String value = target.getValue();
+        for (SqlToken name : names) {
+            if (name.getValue().equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

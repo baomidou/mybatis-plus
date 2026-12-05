@@ -245,6 +245,28 @@ public class TableNameParserTest {
     }
 
     @Test
+    void shouldKeepJoinAfterUpdateTableList() {
+        // Copilot review on PR #7370 (2026-12-05): 逗号表列表不能挡住后面的 JOIN
+        String sql = "UPDATE t_order o JOIN t_order_item i ON o.id = i.order_id, t_order_log l SET o.status = 1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item", "t_order_log"));
+    }
+
+    @Test
+    void shouldNotReportDerivedTableAliasInUpdateTableList() {
+        // Copilot review on PR #7370 (2026-12-05): 派生表后面的隐式别名不是表名
+        String sql = "UPDATE t_order o, (SELECT order_id FROM t_order_item) i SET o.status = i.order_id";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order", "t_order_item"));
+    }
+
+    @Test
+    void shouldVisitDeleteTargetBeforeFromTable() {
+        // Copilot review on PR #7370 (2026-12-05): 删除目标是真实表名时要一并回调，动态表名才能改得一致
+        List<String> names = new ArrayList<>();
+        new TableNameParser("DELETE t_order FROM t_order").accept(token -> names.add(token.getValue()));
+        assertThat(names).containsExactly("t_order", "t_order");
+    }
+
+    @Test
     public void shouldParseTableFromAlter() {
         String sql = "ALTER TABLE Persons ADD UNIQUE (P_Id)";
         assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("Persons"));

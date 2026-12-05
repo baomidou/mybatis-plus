@@ -71,6 +71,39 @@ class DynamicTableNameInnerInterceptorTest {
         assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM t_user_r (NOLOCK)");
     }
 
+    /**
+     * Copilot review on PR #7370 (2026-12-05): 多表 DELETE 的删除目标要和 FROM 一侧一起改写， UPDATE 的逗号表列表也不能挡住后面的 JOIN
+     * 与子查询，派生表别名不能被当成表名。
+     */
+    @Test
+    @SuppressWarnings({"SqlDialectInspection", "SqlNoDataSourceInspection"})
+    void shouldRewriteMultiTableDeleteTargetsAndUpdateTableLists() {
+        DynamicTableNameInnerInterceptor interceptor = new DynamicTableNameInnerInterceptor();
+        interceptor.setTableNameHandler((sql, tableName) -> tableName + "_r");
+
+        // 删除目标是真实表名时要同步改写，否则 MySQL 找不到与 FROM 匹配的删除目标
+        String origin = "DELETE t_order FROM t_order";
+        assertThat(interceptor.changeTable(origin)).isEqualTo("DELETE t_order_r FROM t_order_r");
+
+        // 删除目标是别名时不改写，别名声明保持不变
+        origin = "DELETE o, i FROM t_order o JOIN t_order_item i ON o.id = i.order_id";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("DELETE o, i FROM t_order_r o JOIN t_order_item_r i ON o.id = i.order_id");
+
+        // 逗号表列表之后的 JOIN 仍要解析
+        origin = "UPDATE t_order o JOIN t_order_item i ON o.id = i.order_id SET o.status = 1";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("UPDATE t_order_r o JOIN t_order_item_r i ON o.id = i.order_id SET o.status = 1");
+
+        origin = "UPDATE t_order o, t_order_item i SET o.status = 1";
+        assertThat(interceptor.changeTable(origin)).isEqualTo("UPDATE t_order_r o, t_order_item_r i SET o.status = 1");
+
+        // 逗号表列表里的派生表：括号内的表要改写，隐式别名 i 不能被当成表名
+        origin = "UPDATE t_order o, (SELECT order_id FROM t_order_item) i SET o.status = i.order_id";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("UPDATE t_order_r o, (SELECT order_id FROM t_order_item_r) i SET o.status = i.order_id");
+    }
+
     @Test
     @SuppressWarnings({"SqlDialectInspection", "SqlNoDataSourceInspection"})
     void shouldRewriteTablesWithoutRewritingHintsOrTableValuedFunctions() {
