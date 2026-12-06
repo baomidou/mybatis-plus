@@ -35,7 +35,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 动态表名
+ * 动态表名。
+ * <p>
+ * BATCH 和 REUSE 写入按改写后的物理 SQL 判断复用。若其他 prepare 钩子或原生 StatementHandler 插件仍可改变 JDBC 上下文或待执行的语句， 每次写入独立准备 JDBC 语句，BATCH 在
+ * flush 时执行这些批次。
  *
  * @author jobob
  * @since 3.4.0

@@ -115,6 +115,21 @@
       "fields": [{"name": "sql"}, {"name": "parameterMappings"}]
     },
     {
+      "condition": {"typeReached": "org.apache.ibatis.plugin.Plugin"},
+      "type": "org.apache.ibatis.plugin.Plugin",
+      "fields": [{"name": "target"}, {"name": "interceptor"}]
+    },
+    {
+      "condition": {"typeReached": "org.apache.ibatis.executor.BatchExecutor"},
+      "type": "org.apache.ibatis.executor.BatchExecutor",
+      "fields": [{"name": "currentStatement"}]
+    },
+    {
+      "condition": {"typeReached": "org.apache.ibatis.executor.ReuseExecutor"},
+      "type": "org.apache.ibatis.executor.ReuseExecutor",
+      "fields": [{"name": "statementMap"}]
+    },
+    {
       "condition": {"typeReached": "org.apache.ibatis.executor.statement.BaseStatementHandler"},
       "type": "org.apache.ibatis.executor.statement.BaseStatementHandler",
       "methods": [

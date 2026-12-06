@@ -40,6 +40,8 @@ import java.util.*;
 @SuppressWarnings({"rawtypes"})
 @Intercepts({@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}),
         @Signature(type = StatementHandler.class, method = "getBoundSql", args = {}),
+        @Signature(type = Executor.class, method = "queryCursor", args = {MappedStatement.class, Object.class,
+                RowBounds.class}),
         @Signature(type = Executor.class, method = "update", args = {MappedStatement.class, Object.class}),
         @Signature(type = Executor.class, method = "query", args = {MappedStatement.class, Object.class,
                 RowBounds.class, ResultHandler.class}),
@@ -52,6 +54,13 @@ public class MybatisPlusInterceptor implements Interceptor {
 
     @Override
     public Object intercept(Invocation invocation) throws Throwable {
+        if (invocation.getTarget() instanceof Executor && invocation.getArgs().length != 2) {
+            return ReusableWriteHandler.query(this, invocation);
+        }
+        return interceptPlugins(invocation);
+    }
+
+    Object interceptPlugins(Invocation invocation) throws Throwable {
         Object target = invocation.getTarget();
         Object[] args = invocation.getArgs();
         if (target instanceof Executor) {
@@ -59,6 +68,9 @@ public class MybatisPlusInterceptor implements Interceptor {
             Object parameter = args[1];
             boolean isUpdate = args.length == 2;
             MappedStatement ms = (MappedStatement) args[0];
+            if (args.length == 3) {
+                return invocation.proceed();
+            }
             if (!isUpdate && ms.getSqlCommandType() == SqlCommandType.SELECT) {
                 RowBounds rowBounds = (RowBounds) args[2];
                 ResultHandler resultHandler = (ResultHandler) args[3];
@@ -84,6 +96,7 @@ public class MybatisPlusInterceptor implements Interceptor {
                     }
                     update.beforeUpdate(executor, ms, parameter);
                 }
+                return ReusableWriteHandler.update(invocation, ms, this);
             }
         } else {
             // StatementHandler
@@ -106,7 +119,10 @@ public class MybatisPlusInterceptor implements Interceptor {
 
     @Override
     public Object plugin(Object target) {
-        if (target instanceof Executor || target instanceof StatementHandler) {
+        if (target instanceof StatementHandler) {
+            return ReusableWriteHandler.wrap((StatementHandler) target, this);
+        }
+        if (target instanceof Executor) {
             return Plugin.wrap(target, this);
         }
         return target;
