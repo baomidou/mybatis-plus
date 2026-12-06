@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.core.metadata.TableFieldInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.ArrayUtils;
+import com.baomidou.mybatisplus.core.toolkit.ClassUtils;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
@@ -124,12 +125,33 @@ public class MybatisParameterHandler extends DefaultParameterHandler {
         }
         String property = logicDeleteFieldInfo.getProperty();
         Object currentValue = metaObject.getValue(property);
-        if (currentValue == null
-                || String.valueOf(currentValue).equals(logicDeleteFieldInfo.getLogicNotDeleteValue())) {
-            metaObject.setValue(
-                    property, OgnlOps.convertValue(
-                            logicDeleteFieldInfo.getLogicDeleteValue(), logicDeleteFieldInfo.getPropertyType()));
+        Class<?> propertyType = logicDeleteFieldInfo.getPropertyType();
+        String notDeleteValue = logicDeleteFieldInfo.getLogicNotDeleteValue();
+        String deleteValue = logicDeleteFieldInfo.getLogicDeleteValue();
+        if (ClassUtils.isBoolean(propertyType)) {
+            notDeleteValue = normalizeBooleanValue(notDeleteValue);
+            deleteValue = normalizeBooleanValue(deleteValue);
         }
+        if (currentValue != null && !String.valueOf(currentValue).equals(notDeleteValue)) {
+            return;
+        }
+        if (Constants.NULL.equalsIgnoreCase(deleteValue)) {
+            if (!propertyType.isPrimitive()) {
+                metaObject.setValue(property, null);
+            }
+        } else {
+            metaObject.setValue(property, OgnlOps.convertValue(deleteValue, propertyType));
+        }
+    }
+
+    private static String normalizeBooleanValue(String value) {
+        if (Constants.ONE.equals(value) || Constants.TRUE.equalsIgnoreCase(value)) {
+            return Constants.TRUE;
+        }
+        if (Constants.ZERO.equals(value) || Constants.FALSE.equalsIgnoreCase(value)) {
+            return Constants.FALSE;
+        }
+        return value;
     }
 
     protected void populateKeys(TableInfo tableInfo, MetaObject metaObject, Object entity) {
