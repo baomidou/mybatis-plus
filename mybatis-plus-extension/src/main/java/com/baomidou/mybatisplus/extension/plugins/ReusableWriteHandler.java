@@ -44,7 +44,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 在 MyBatis 比较写语句之前解析可确定的物理表，同时保留原生执行器的绑定、批处理和刷新生命周期。 */
+/**
+ * 在 MyBatis 比较写语句之前解析可确定的物理表，同时保留原生执行器的绑定、批处理和刷新生命周期。
+ * <p>
+ * 独立准备语句依赖 MyBatis 3.5.19 的 BatchExecutor.currentStatement 和 ReuseExecutor.statementMap。
+ * 升级时需复核这两个字段及其复用逻辑。字段访问失败时应中止写入，继续执行可能复用上一张物理表的语句。
+ */
 @Intercepts({@Signature(type = StatementHandler.class, method = "getBoundSql", args = {}),
         @Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class})})
 final class ReusableWriteHandler implements Interceptor {
@@ -183,6 +188,7 @@ final class ReusableWriteHandler implements Interceptor {
                 BoundSql sql = handler.boundSql();
                 if (handler.executor() instanceof ReuseExecutor) {
                     // REUSE 只以字符串为键。隔离不同 Mapper 的 generated keys、statementType 等准备选项。
+                    // 空字符分隔 Mapper ID 和物理 SQL，仅用于缓存比较。JDBC prepare 使用 handler 内的物理 SQL。
                     MappedStatement ms = handler.mappedStatement();
                     key = new BoundSql(ms.getConfiguration(), ms.getId() + '\0' + sql.getSql(),
                             sql.getParameterMappings(), sql.getParameterObject());

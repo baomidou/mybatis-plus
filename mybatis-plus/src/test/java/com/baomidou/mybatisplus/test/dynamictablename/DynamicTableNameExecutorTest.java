@@ -131,8 +131,7 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
     @ParameterizedTest
     @EnumSource(ExecutorType.class)
     void tenantRuleSeesLogicalTableWhenRegisteredBeforeRouting(ExecutorType executorType) {
-        jdbcTemplate.execute("drop table if exists t_executor_tenant_01");
-        jdbcTemplate.execute("create table t_executor_tenant_01 (id int primary key, tenant_id int)");
+        resetTenantTable();
         List<String> seen = new ArrayList<>();
         MybatisPlusInterceptor plugins = new MybatisPlusInterceptor();
         plugins.addInnerInterceptor(new TenantLineInnerInterceptor(new TenantLineHandler() {
@@ -154,6 +153,43 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
         assertThat(seen).containsExactly("t_executor_tenant");
         assertThat(jdbcTemplate.queryForList("select tenant_id from t_executor_tenant_01", Integer.class))
                 .containsExactly((Integer) null);
+    }
+
+    @Test
+    void batchPreparesEachWriteWhenTenantAndRoutingPluginsAreCombined() throws SQLException {
+        resetTenantTable();
+        MybatisPlusInterceptor plugins = new MybatisPlusInterceptor();
+        plugins.addInnerInterceptor(new TenantLineInnerInterceptor(() -> new LongValue(17)));
+        plugins.addInnerInterceptor(new DynamicTableNameInnerInterceptor((sql, table) -> table + "_01"));
+        sqlSessionFactory.getConfiguration().addInterceptor(plugins);
+
+        List<String> prepared = new ArrayList<>();
+        try (Connection connection = sqlSessionFactory.getConfiguration().getEnvironment().getDataSource()
+                .getConnection()) {
+            connection.setAutoCommit(false);
+            Connection observed = interceptPrepareStatement(connection, sql -> {
+                prepared.add(sql);
+                return sql;
+            });
+            try (SqlSession session = sqlSessionFactory.openSession(ExecutorType.BATCH, observed)) {
+                CacheMapper mapper = session.getMapper(CacheMapper.class);
+                mapper.insertTenant(1);
+                mapper.insertTenant(2);
+                assertThat(prepared).hasSize(2).containsOnly(prepared.get(0));
+                assertThat(session.flushStatements()).extracting(batch -> batch.getParameterObjects().size())
+                        .containsExactly(1, 1);
+                session.commit();
+            }
+        }
+        assertThat(
+                jdbcTemplate.queryForList(
+                        "select id from t_executor_tenant_01 where tenant_id = 17 order by id", Integer.class))
+                .containsExactly(1, 2);
+    }
+
+    private void resetTenantTable() {
+        jdbcTemplate.execute("drop table if exists t_executor_tenant_01");
+        jdbcTemplate.execute("create table t_executor_tenant_01 (id int primary key, tenant_id int)");
     }
 
     @ParameterizedTest
@@ -265,7 +301,7 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
     @Test
     void batchBindingFailureLeavesNoBatchToFlush() {
         registerRouting((sql, table) -> table + "_01");
-        sqlSessionFactory.getConfiguration().addInterceptor(new RejectBinding());
+        sqlSessionFactory.getConfiguration().addInterceptor(new RejectFirstBinding());
         try (SqlSession session = sqlSession(ExecutorType.BATCH)) {
             CacheMapper mapper = session.getMapper(CacheMapper.class);
             assertThatThrownBy(() -> mapper.insert(9)).hasRootCauseInstanceOf(SQLException.class)
@@ -274,6 +310,31 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
             session.commit();
         }
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).isEmpty();
+    }
+
+    @Test
+    void reuseClosesFailedIndependentStatementBeforeTheNextWrite() throws SQLException {
+        registerRouting((sql, table) -> table);
+        NativePrepareRouter router = new NativePrepareRouter(PrepareMode.RETURN_STATEMENT);
+        router.table = "t_executor_shard_01";
+        sqlSessionFactory.getConfiguration().addInterceptor(router);
+        RejectFirstBinding binding = new RejectFirstBinding();
+        sqlSessionFactory.getConfiguration().addInterceptor(binding);
+
+        try (SqlSession session = sqlSession(ExecutorType.REUSE)) {
+            CacheMapper mapper = session.getMapper(CacheMapper.class);
+            assertThatThrownBy(() -> mapper.insert(1)).hasRootCauseInstanceOf(SQLException.class)
+                    .hasRootCauseMessage("binding rejected");
+            assertThat(binding.statements).hasSize(1);
+            Statement failed = binding.statements.get(0);
+            assertThat(failed.isClosed()).isTrue();
+
+            mapper.insert(2);
+            assertThat(binding.statements).hasSize(2);
+            assertThat(binding.statements.get(1)).isNotSameAs(failed);
+            session.commit();
+        }
+        assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(2);
     }
 
     private void registerRouting(TableNameHandler handler) {
@@ -378,11 +439,17 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
     }
 
     @Intercepts(@Signature(type = StatementHandler.class, method = "parameterize", args = {Statement.class}))
-    static class RejectBinding implements Interceptor {
+    static class RejectFirstBinding implements Interceptor {
+
+        private final List<Statement> statements = new ArrayList<>();
 
         @Override
-        public Object intercept(Invocation invocation) throws SQLException {
-            throw new SQLException("binding rejected");
+        public Object intercept(Invocation invocation) throws Throwable {
+            statements.add((Statement) invocation.getArgs()[0]);
+            if (statements.size() == 1) {
+                throw new SQLException("binding rejected");
+            }
+            return invocation.proceed();
         }
     }
 
