@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.core.incrementer.DefaultIdentifierGenerator;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
@@ -21,6 +22,8 @@ import org.apache.ibatis.reflection.MetaObject;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -354,6 +357,115 @@ class MybatisParameterHandlerTest {
                 SqlCommandType.UPDATE).build();
         new MybatisParameterHandler(mappedStatement, model, boundSql);
         assertThat(model.getUpdateOperator()).isEqualTo("秋秋");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1, , true", "0, 1, false, true", "1, 0, true, false", "FaLsE, TrUe, false, true",
+            "TrUe, FaLsE, true, false", "null, 1, false, false"})
+    void shouldFillBooleanLogicDeleteValue(String notDeleted, String deleted, Boolean current, boolean expected) {
+        Configuration configuration = new MybatisConfiguration();
+        GlobalConfigUtils.getGlobalConfig(configuration).getDbConfig().setLogicNotDeleteValue(notDeleted)
+                .setLogicDeleteValue(deleted);
+        ParameterHandlerBooleanDelete entity = new ParameterHandlerBooleanDelete();
+        entity.deleted = current;
+
+        fillOnDeleteById(configuration, entity);
+
+        assertThat(entity.deleted).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldPreserveBooleanSetByUpdateFill() {
+        Configuration configuration = new MybatisConfiguration();
+        GlobalConfigUtils.getGlobalConfig(configuration).setMetaObjectHandler(new MetaObjectHandler() {
+
+            @Override
+            public void insertFill(MetaObject metaObject) {
+            }
+
+            @Override
+            public void updateFill(MetaObject metaObject) {
+                metaObject.setValue("deleted", true);
+            }
+        });
+        ParameterHandlerBooleanDelete entity = new ParameterHandlerBooleanDelete();
+
+        fillOnDeleteById(configuration, entity);
+
+        assertThat(entity.deleted).isTrue();
+        assertThat(entity.deleteWrites).isOne();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 1, false, true", "1, NULL, true, true"})
+    void shouldFillPrimitiveBooleanUnlessDeleteValueIsNull(String notDeleted, String deleted, boolean current,
+            boolean expected) {
+        Configuration configuration = new MybatisConfiguration();
+        GlobalConfigUtils.getGlobalConfig(configuration).getDbConfig().setLogicNotDeleteValue(notDeleted)
+                .setLogicDeleteValue(deleted);
+        ParameterHandlerPrimitiveDelete entity = new ParameterHandlerPrimitiveDelete();
+        entity.deleted = current;
+
+        fillOnDeleteById(configuration, entity);
+
+        assertThat(entity.deleted).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldFillIntegerLogicDeleteValueWithNull() {
+        ParameterHandlerIntegerDelete entity = new ParameterHandlerIntegerDelete();
+        fillOnDeleteById(new MybatisConfiguration(), entity);
+        assertThat(entity.deleted).isNull();
+    }
+
+    @Test
+    void shouldFillStringLogicDeleteValueWithNull() {
+        ParameterHandlerStringDelete entity = new ParameterHandlerStringDelete();
+        fillOnDeleteById(new MybatisConfiguration(), entity);
+        assertThat(entity.deleted).isNull();
+    }
+
+    private void fillOnDeleteById(Configuration configuration, Object entity) {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), entity.getClass());
+        MappedStatement statement = new MappedStatement.Builder(configuration, "mapper.deleteById",
+                new StaticSqlSource(configuration, ""), SqlCommandType.UPDATE).build();
+        new MybatisParameterHandler(statement, entity, statement.getBoundSql(entity));
+    }
+
+    private static class ParameterHandlerBooleanDelete {
+
+        @TableLogic
+        @TableField(fill = FieldFill.UPDATE)
+        private Boolean deleted;
+
+        @TableField(exist = false)
+        private int deleteWrites;
+
+        public void setDeleted(Boolean deleted) {
+            this.deleted = deleted;
+            deleteWrites++;
+        }
+    }
+
+    private static class ParameterHandlerPrimitiveDelete {
+
+        @TableLogic
+        @TableField(fill = FieldFill.INSERT_UPDATE)
+        private boolean deleted;
+    }
+
+    private static class ParameterHandlerIntegerDelete {
+
+        @TableLogic(value = "0", delval = "null")
+        @TableField(fill = FieldFill.UPDATE)
+        private Integer deleted = 0;
+    }
+
+    private static class ParameterHandlerStringDelete {
+
+        @TableLogic(value = "active", delval = "NuLl")
+        @TableField(fill = FieldFill.UPDATE)
+        private String deleted = "active";
     }
 
 }
