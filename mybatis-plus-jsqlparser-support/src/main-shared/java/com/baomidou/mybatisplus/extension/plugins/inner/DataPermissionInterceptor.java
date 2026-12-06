@@ -136,6 +136,8 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     @Override
     protected void processUpdate(Update update, int index, String sql, Object obj) {
         if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
+            JsqlParserAdapter.processWithItemsList(
+                    update.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
             if (update.getUpdateSets() != null) {
                 update.getUpdateSets()
                         .forEach(set -> set.getValues().forEach(value -> processSelectExpression(value, (String) obj)));
@@ -154,6 +156,8 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     @Override
     protected void processDelete(Delete delete, int index, String sql, Object obj) {
         if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
+            JsqlParserAdapter.processWithItemsList(
+                    delete.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
             processSelectExpression(delete.getWhere(), (String) obj);
         }
         final Expression sqlSegment = getUpdateOrDeleteExpression(delete.getTable(), delete.getWhere(), (String) obj);
