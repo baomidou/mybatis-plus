@@ -64,6 +64,33 @@ class InterceptorIgnoreHelperTest {
     }
 
     @Test
+    void shouldFindInheritedDefaultMethodStrategyWhenOnlyChildIsRegistered() throws NoSuchMethodException {
+        init(InheritingMapper.class);
+        Method method = InheritingMapper.class.getMethod("skipTenantLine");
+
+        IgnoreStrategy strategy = InterceptorIgnoreHelper.findIgnoreStrategy(InheritingMapper.class, method);
+        assertThat(strategy).isNotNull();
+        assertThat(strategy.getTenantLine()).isTrue();
+    }
+
+    @Test
+    void shouldPreferMergedChildStrategyWhenParentIsRegistered() throws NoSuchMethodException {
+        Method method = ExtPp2.class.getMethod("skipDynamicTableName");
+
+        IgnoreStrategy strategy = InterceptorIgnoreHelper.findIgnoreStrategy(ExtPp2.class, method);
+        assertThat(strategy.getDynamicTableName()).isTrue();
+        assertThat(strategy.getTenantLine()).isTrue();
+    }
+
+    @Test
+    void shouldUseChildClassStrategyForUnannotatedOverride() throws NoSuchMethodException {
+        Method method = ExtPp3.class.getMethod("mj");
+
+        IgnoreStrategy strategy = InterceptorIgnoreHelper.findIgnoreStrategy(ExtPp3.class, method);
+        assertThat(strategy.getTenantLine()).isTrue();
+    }
+
+    @Test
     void shouldPreserveMapperOnlyCustomStrategiesWhenMethodOverridesAnotherKey() {
         init(CustomStrategyMapper.class);
         String id = CustomStrategyMapper.class.getName() + ".override";
@@ -143,6 +170,16 @@ class InterceptorIgnoreHelperTest {
         void ds();
     }
 
+    interface TenantIgnoringMapper {
+
+        @InterceptorIgnore(tenantLine = "true")
+        default void skipTenantLine() {
+        }
+    }
+
+    interface InheritingMapper extends TenantIgnoringMapper {
+    }
+
     interface Pp {
 
         @InterceptorIgnore(tenantLine = "0", others = "loli@1")
@@ -153,6 +190,10 @@ class InterceptorIgnoreHelperTest {
 
         @InterceptorIgnore
         void mj();
+
+        @InterceptorIgnore(dynamicTableName = "true")
+        default void skipDynamicTableName() {
+        }
     }
 
     @InterceptorIgnore(tenantLine = "1")

@@ -189,6 +189,16 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
         });
     }
 
+    @Test
+    void shouldSkipTenantFilterForInheritedDefaultMethod() {
+        doTest(mapper -> {
+            long id = 1111L;
+            assertThat(mapper.selectById(id)).isNull();
+            assertThat(mapper.selectAcrossTenants(id)).extracting(Entity::getTenantId).isEqualTo(3);
+            assertThat(mapper.selectById(id)).isNull();
+        });
+    }
+
     @Override
     protected List<Interceptor> interceptors() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
@@ -217,8 +227,16 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
                 """);
     }
 
+    public interface TenantIgnoringMapper<T> extends BaseMapper<T> {
+
+        @InterceptorIgnore(tenantLine = "true")
+        default T selectAcrossTenants(Serializable id) {
+            return selectById(id);
+        }
+    }
+
     @CacheNamespace
-    public interface EntityMapper extends BaseMapper<Entity> {
+    public interface EntityMapper extends TenantIgnoringMapper<Entity> {
 
         /*
          * 请注意: Mybatis的接口方法虽然支持重载,但是底层MappedStatement是只能有一份的,也就是MappedStatement(类名+方法名)组成唯一性.
