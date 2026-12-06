@@ -58,6 +58,7 @@ import java.sql.SQLException;
 @SuppressWarnings({"rawtypes"})
 public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor implements InnerInterceptor {
 
+    private static final String DATA_PERMISSION_ALREADY_PARSED = "_MP_DATA_PERMISSION_ALREADY_PARSED";
     private DataPermissionHandler dataPermissionHandler;
 
     @SuppressWarnings("RedundantThrows")
@@ -65,8 +66,11 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
             ResultHandler resultHandler, BoundSql boundSql) throws SQLException {
         if (InterceptorIgnoreHelper.willIgnoreDataPermission(ms.getId())) {
+            // 自动 count 使用独立的 statement id，通过附加参数继承主查询的忽略设置。
+            boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, false);
             return;
         }
+        boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, true);
         PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
         mpBs.sql(parserSingle(mpBs.sql(), ms.getId()));
     }
@@ -82,6 +86,15 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
             }
             PluginUtils.MPBoundSql mpBs = mpSh.mPBoundSql();
             mpBs.sql(parserMulti(mpBs.sql(), ms.getId()));
+        } else if (sct == SqlCommandType.SELECT) {
+            BoundSql boundSql = mpSh.boundSql();
+            if (boundSql.hasAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED)
+                    || InterceptorIgnoreHelper.willIgnoreDataPermission(ms.getId())) {
+                return;
+            }
+            PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
+            mpBs.sql(parserSingle(mpBs.sql(), ms.getId()));
+            boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, true);
         }
     }
 
