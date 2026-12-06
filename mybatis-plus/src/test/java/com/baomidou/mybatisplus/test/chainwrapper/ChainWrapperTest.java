@@ -3,6 +3,7 @@ package com.baomidou.mybatisplus.test.chainwrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.conditions.query.QueryChainWrapper;
 import com.baomidou.mybatisplus.extension.toolkit.ChainWrappers;
+import com.baomidou.mybatisplus.extension.toolkit.Db;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Data;
 import org.apache.ibatis.exceptions.TooManyResultsException;
@@ -16,6 +17,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * @author miemie
@@ -65,6 +67,46 @@ public class ChainWrapperTest extends DbTestSupport<ChainWrapperTest.EntityMappe
                         + " OR (id IS NOT NULL) AND (id IS NOT NULL) AND NOT (id IS NULL))");
         assertThat(chain.getWrapper().getParamNameValuePairs()).isEmpty();
         assertThat(chain.list()).hasSize(2);
+    }
+
+    @Test
+    void queryByEntityClassSupportsLambdaConditions() {
+        var rows = Db.query(Entity.class).eq("name", "2").lambda().eq(Entity::getId, 2L).list();
+        assertThat(rows).extracting(Entity::getId).containsExactly(2L);
+    }
+
+    @Test
+    void queryByEntityClassSelectsFieldsByPredicate() {
+        var rows = Db.query(Entity.class).select(field -> !"name".equals(field.getProperty())).list();
+        assertThat(rows).extracting(Entity::getId, Entity::getName)
+                .containsExactlyInAnyOrder(tuple(1L, null), tuple(2L, null));
+    }
+
+    @Test
+    void updateByEntityClassSupportsLambdaConditions() {
+        assertThat(Db.update(Entity.class).set("name", "updated").lambda().eq(Entity::getId, 2L).update()).isTrue();
+        assertThat(jdbcTemplate.queryForList("select name from entity order by id", String.class))
+                .containsExactly("1", "updated");
+    }
+
+    @Test
+    void mapperQueryChainReturnsConfiguredEntityClass() {
+        doTest(mapper -> {
+            assertThat(ChainWrappers.queryChain(mapper).setEntityClass(Entity.class).getEntityClass())
+                    .isEqualTo(Entity.class);
+            assertThat(ChainWrappers.queryChain(mapper).setEntity(new Entity()).getEntityClass())
+                    .isEqualTo(Entity.class);
+        });
+    }
+
+    @Test
+    void mapperUpdateChainReturnsConfiguredEntityClass() {
+        doTest(mapper -> {
+            assertThat(ChainWrappers.updateChain(mapper).setEntityClass(Entity.class).getEntityClass())
+                    .isEqualTo(Entity.class);
+            assertThat(ChainWrappers.updateChain(mapper).setEntity(new Entity()).getEntityClass())
+                    .isEqualTo(Entity.class);
+        });
     }
 
     @ParameterizedTest

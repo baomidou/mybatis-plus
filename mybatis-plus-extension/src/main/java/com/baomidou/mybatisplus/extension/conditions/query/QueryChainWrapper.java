@@ -36,20 +36,17 @@ public class QueryChainWrapper<T> extends AbstractChainWrapper<T, String, QueryC
         implements ChainQuery<T>, Query<QueryChainWrapper<T>, T, String> {
 
     private final BaseMapper<T> baseMapper;
-    private final Class<T> entityClass;
 
     public QueryChainWrapper(BaseMapper<T> baseMapper) {
         super();
         this.baseMapper = baseMapper;
-        this.entityClass = null;
         super.wrapperChildren = new QueryWrapper<>();
     }
 
     public QueryChainWrapper(Class<T> entityClass) {
         super();
         this.baseMapper = null;
-        this.entityClass = entityClass;
-        super.wrapperChildren = new QueryWrapper<>();
+        super.wrapperChildren = new QueryWrapper<>(entityClass);
     }
 
     @Override
@@ -81,7 +78,7 @@ public class QueryChainWrapper<T> extends AbstractChainWrapper<T, String, QueryC
      */
     @Override
     public Class<T> getEntityClass() {
-        return entityClass;
+        return super.wrapperChildren.getEntityClass();
     }
 
     public LambdaQueryChainWrapper<T> lambda() {
