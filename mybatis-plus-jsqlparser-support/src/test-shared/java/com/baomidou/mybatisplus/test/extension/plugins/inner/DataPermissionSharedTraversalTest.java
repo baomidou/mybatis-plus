@@ -54,6 +54,16 @@ class DataPermissionSharedTraversalTest {
                         + "FROM customer c WHERE c.id = :third AND c.allowed = 1");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE account AS a SET balance = :amount", "DELETE FROM account AS a"})
+    void filtersDmlCteSourcesWithoutReorderingParameters(String command) {
+        String filter = " WHERE a.id IN (SELECT id FROM cte_orders) AND a.id = :id";
+        String sql = "WITH cte_orders AS (SELECT id FROM orders o WHERE o.total > :min) " + command + filter;
+        assertThat(interceptor.parserMulti(sql, "test")).isEqualTo(
+                "WITH cte_orders AS (SELECT id FROM orders o WHERE o.total > :min AND o.allowed = 1) " + command
+                        + filter + " AND a.allowed = 1");
+    }
+
     static Stream<Arguments> dmlSubqueries() {
         return Stream.of(
                 Arguments.of(
