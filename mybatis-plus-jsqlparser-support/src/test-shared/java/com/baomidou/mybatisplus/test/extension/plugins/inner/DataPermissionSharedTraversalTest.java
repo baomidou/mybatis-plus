@@ -118,4 +118,12 @@ class DataPermissionSharedTraversalTest {
         assertThat(new DataPermissionInterceptor().parserMulti(sql, "test")).isEqualTo(sql);
     }
 
+    @Test
+    void filtersBothCrossJoinInputsBeforeAnOuterJoin() {
+        String sql = "SELECT p.id FROM store s CROSS JOIN product p LEFT JOIN stock t ON t.product_id = p.id "
+                + "WHERE s.id = :store";
+        assertThat(interceptor.parserSingle(sql, "test")).isEqualTo(
+                "SELECT p.id FROM store s CROSS JOIN product p LEFT JOIN stock t ON t.product_id = p.id AND t.allowed = 1 "
+                        + "WHERE s.id = :store AND s.allowed = 1 AND p.allowed = 1");
+    }
 }
