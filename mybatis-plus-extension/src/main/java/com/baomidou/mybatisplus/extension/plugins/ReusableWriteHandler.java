@@ -71,16 +71,14 @@ final class ReusableWriteHandler implements Interceptor {
     private final StatementHandler raw;
     private final PluginUtils.MPStatementHandler handler;
     private final List<DynamicTableNameInnerInterceptor> routers;
-    private final MappedStatement ms;
     private BoundSql key;
     private Throwable failure;
 
     private ReusableWriteHandler(StatementHandler raw, PluginUtils.MPStatementHandler handler,
-            List<DynamicTableNameInnerInterceptor> routers, Write write) {
+            List<DynamicTableNameInnerInterceptor> routers) {
         this.raw = raw;
         this.handler = handler;
         this.routers = routers;
-        this.ms = write.ms;
     }
 
     static Object wrap(StatementHandler target, MybatisPlusInterceptor owner) {
@@ -92,6 +90,7 @@ final class ReusableWriteHandler implements Interceptor {
 
         List<DynamicTableNameInnerInterceptor> routers = new ArrayList<>();
         boolean known = true;
+        // 从实际代理链收集路由器，自定义工厂也可能在 pluginAll 之前装入 prepare 插件。
         StatementHandler raw = chain;
         while (Proxy.isProxyClass(raw.getClass()) && Proxy.getInvocationHandler(raw) instanceof Plugin) {
             MetaObject proxy = PluginUtils.getMetaObject(Proxy.getInvocationHandler(raw));
@@ -106,6 +105,7 @@ final class ReusableWriteHandler implements Interceptor {
                     }
                 }
             } else if (interceptsPreparation(plugin, false)) {
+                // 内层 getBoundSql 在计算复用键时已经返回，prepare 则可能在缓存命中时被跳过。
                 known = false;
             }
         }
@@ -129,7 +129,7 @@ final class ReusableWriteHandler implements Interceptor {
         if (!known) {
             write.independent(executor);
         }
-        return Plugin.wrap(chain, new ReusableWriteHandler(raw, handler, known ? routers : null, write));
+        return Plugin.wrap(chain, new ReusableWriteHandler(raw, handler, known ? routers : null));
     }
 
     private static boolean mayWrapStatement(Interceptor plugin) {
@@ -177,12 +177,13 @@ final class ReusableWriteHandler implements Interceptor {
                 Transaction tx = handler.executor().getTransaction();
                 Connection connection = tx.getConnection();
                 Integer timeout = tx.getTimeout();
-                for (DynamicTableNameInnerInterceptor router : routers) {
-                    router.beforePrepare(raw, connection, timeout);
+                for (DynamicTableNameInnerInterceptor inner : routers) {
+                    inner.beforePrepare(raw, connection, timeout);
                 }
                 BoundSql sql = handler.boundSql();
                 if (handler.executor() instanceof ReuseExecutor) {
                     // REUSE 只以字符串为键。隔离不同 Mapper 的 generated keys、statementType 等准备选项。
+                    MappedStatement ms = handler.mappedStatement();
                     key = new BoundSql(ms.getConfiguration(), ms.getId() + '\0' + sql.getSql(),
                             sql.getParameterMappings(), sql.getParameterObject());
                     sql.getAdditionalParameters().forEach(key::setAdditionalParameter);
@@ -222,11 +223,11 @@ final class ReusableWriteHandler implements Interceptor {
     static Object query(MybatisPlusInterceptor owner, Invocation invocation) throws Throwable {
         Write parent = CURRENT.get();
         if (parent == null) {
-            return owner.query(invocation);
+            return owner.interceptPlugins(invocation);
         }
         CURRENT.remove();
         try {
-            return owner.query(invocation);
+            return owner.interceptPlugins(invocation);
         } finally {
             restore(parent);
         }

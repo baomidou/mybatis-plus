@@ -1,23 +1,34 @@
 package com.baomidou.mybatisplus.test.dynamictablename;
 
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.handler.TableNameHandler;
+import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameJsqlParserInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.baomidou.mybatisplus.test.DbTestSupport;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.LongValue;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.executor.BatchResult;
+import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.executor.statement.RoutingStatementHandler;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.plugin.Intercepts;
 import org.apache.ibatis.plugin.Invocation;
 import org.apache.ibatis.plugin.Plugin;
 import org.apache.ibatis.plugin.Signature;
 import org.apache.ibatis.session.ExecutorType;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.transaction.TransactionFactory;
 import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
@@ -107,16 +118,42 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
         plugins.addInnerInterceptor(new DynamicTableNameInnerInterceptor((sql, table) -> table + "_"));
         plugins.addInnerInterceptor(new DynamicTableNameJsqlParserInnerInterceptor((sql, table) -> table + month));
         sqlSessionFactory.getConfiguration().addInterceptor(plugins);
-        try (SqlSession session = sqlSession(executorType)) {
-            CacheMapper mapper = session.getMapper(CacheMapper.class);
+        doTestAutoCommitWithExecutor(executorType, mapper -> {
             month = "01";
             mapper.insert(1);
             month = "02";
             mapper.insert(2);
-            session.commit();
-        }
+        });
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(1);
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_02", Integer.class)).containsExactly(2);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ExecutorType.class)
+    void tenantRuleSeesLogicalTableWhenRegisteredBeforeRouting(ExecutorType executorType) {
+        jdbcTemplate.execute("drop table if exists t_executor_tenant_01");
+        jdbcTemplate.execute("create table t_executor_tenant_01 (id int primary key, tenant_id int)");
+        List<String> seen = new ArrayList<>();
+        MybatisPlusInterceptor plugins = new MybatisPlusInterceptor();
+        plugins.addInnerInterceptor(new TenantLineInnerInterceptor(new TenantLineHandler() {
+
+            @Override
+            public Expression getTenantId() {
+                return new LongValue(17);
+            }
+
+            @Override
+            public boolean ignoreTable(String table) {
+                seen.add(table);
+                return "t_executor_tenant".equalsIgnoreCase(table);
+            }
+        }));
+        plugins.addInnerInterceptor(new DynamicTableNameInnerInterceptor((sql, table) -> table + "_01"));
+        sqlSessionFactory.getConfiguration().addInterceptor(plugins);
+        doTestAutoCommitWithExecutor(executorType, mapper -> mapper.insertTenant(1));
+        assertThat(seen).containsExactly("t_executor_tenant");
+        assertThat(jdbcTemplate.queryForList("select tenant_id from t_executor_tenant_01", Integer.class))
+                .containsExactly((Integer) null);
     }
 
     @ParameterizedTest
@@ -127,17 +164,61 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
         NativePrepareRouter nativeRouter = new NativePrepareRouter(mode);
         sqlSessionFactory.getConfiguration().addInterceptor(nativeRouter);
 
-        try (SqlSession session = sqlSession(executorType)) {
-            CacheMapper mapper = session.getMapper(CacheMapper.class);
+        doTestAutoCommitWithExecutor(executorType, mapper -> {
             nativeRouter.table = "t_executor_shard_01";
             mapper.insert(1);
             nativeRouter.table = "t_executor_shard_02";
             mapper.insert(2);
-            session.commit();
-        }
+        });
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(1);
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_02", Integer.class)).containsExactly(2);
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard", Integer.class)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ExecutorType.class, names = {"BATCH", "REUSE"})
+    void honorsPreparePluginInstalledByStatementHandlerFactory(ExecutorType executorType) {
+        NativePrepareRouter factoryRouter = new NativePrepareRouter(PrepareMode.RETURN_STATEMENT);
+        MybatisConfiguration configuration = new MybatisConfiguration(
+                sqlSessionFactory.getConfiguration().getEnvironment()) {
+
+            @Override
+            public StatementHandler newStatementHandler(Executor executor, MappedStatement ms, Object parameter,
+                    RowBounds rowBounds, ResultHandler resultHandler, BoundSql boundSql) {
+                StatementHandler raw = new RoutingStatementHandler(executor, ms, parameter, rowBounds, resultHandler,
+                        boundSql);
+                return (StatementHandler) interceptorChain.pluginAll(factoryRouter.plugin(raw));
+            }
+        };
+        configuration.addMapper(CacheMapper.class);
+        sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(configuration);
+        registerRouting((sql, table) -> table);
+        doTestAutoCommitWithExecutor(executorType, mapper -> {
+            factoryRouter.table = "t_executor_shard_01";
+            mapper.insert(1);
+            factoryRouter.table = "t_executor_shard_02";
+            mapper.insert(2);
+        });
+        assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(1);
+        assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_02", Integer.class)).containsExactly(2);
+    }
+
+    @Test
+    void keepsBatchTogetherAfterInnerGetBoundSqlPluginReturns() {
+        ObserveBoundSql observer = new ObserveBoundSql();
+        sqlSessionFactory.getConfiguration().addInterceptor(observer);
+        registerRouting((sql, table) -> table + "_01");
+        try (SqlSession session = sqlSession(ExecutorType.BATCH)) {
+            CacheMapper mapper = session.getMapper(CacheMapper.class);
+            mapper.insert(1);
+            mapper.insert(2);
+            assertThat(session.flushStatements()).singleElement()
+                    .satisfies(batch -> assertThat(batch.getParameterObjects()).hasSize(2));
+            session.commit();
+        }
+        assertThat(observer.calls).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01 order by id", Integer.class))
+                .containsExactly(1, 2);
     }
 
     @Test
@@ -166,10 +247,7 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
     void routesAfterTheOuterGetBoundSqlPluginReturns(ExecutorType executorType) {
         registerRouting((sql, table) -> table + "_01");
         sqlSessionFactory.getConfiguration().addInterceptor(new RenameLogicalTable());
-        try (SqlSession session = sqlSession(executorType)) {
-            session.getMapper(CacheMapper.class).insertAlias(7);
-            session.commit();
-        }
+        doTestAutoCommitWithExecutor(executorType, mapper -> mapper.insertAlias(7));
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(7);
     }
 
@@ -179,10 +257,7 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
         registerRouting((sql, table) -> table + "_01");
         StatefulPreparation plugin = new StatefulPreparation();
         sqlSessionFactory.getConfiguration().addInterceptor(plugin);
-        try (SqlSession session = sqlSession(executorType)) {
-            session.getMapper(CacheMapper.class).insert(8);
-            session.commit();
-        }
+        doTestAutoCommitWithExecutor(executorType, mapper -> mapper.insert(8));
         assertThat(plugin.wrapperCount).isOne();
         assertThat(jdbcTemplate.queryForList("select id from t_executor_shard_01", Integer.class)).containsExactly(8);
     }
@@ -244,6 +319,18 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
             }
             invocation.getArgs()[0] = interceptPrepareStatement(
                     connection, sql -> sql.replace("t_executor_shard", table));
+            return invocation.proceed();
+        }
+    }
+
+    @Intercepts(@Signature(type = StatementHandler.class, method = "getBoundSql", args = {}))
+    static class ObserveBoundSql implements Interceptor {
+
+        private int calls;
+
+        @Override
+        public Object intercept(Invocation invocation) throws Throwable {
+            calls++;
             return invocation.proceed();
         }
     }
@@ -320,6 +407,9 @@ class DynamicTableNameExecutorTest extends DbTestSupport<DynamicTableNameExecuto
     }
 
     interface CacheMapper {
+
+        @Insert("insert into t_executor_tenant (id) values (#{id})")
+        void insertTenant(int id);
 
         @Insert("insert into t_executor_shard values (#{id})")
         void insert(int id);
