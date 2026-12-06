@@ -1,6 +1,9 @@
 package com.baomidou.mybatisplus.extension.handlers;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
+import org.apache.ibatis.type.JdbcType;
+import org.apache.ibatis.type.MappedJdbcTypes;
+import org.apache.ibatis.type.MappedTypes;
 import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.type.TypeFactory;
@@ -13,6 +16,8 @@ import java.lang.reflect.Field;
  * @author milo
  * @since 3.5.15
  */
+@MappedTypes({Object.class})
+@MappedJdbcTypes(JdbcType.VARCHAR)
 public class Jackson3TypeHandler extends AbstractJsonTypeHandler<Object> {
 
     private static ObjectMapper OBJECT_MAPPER;
