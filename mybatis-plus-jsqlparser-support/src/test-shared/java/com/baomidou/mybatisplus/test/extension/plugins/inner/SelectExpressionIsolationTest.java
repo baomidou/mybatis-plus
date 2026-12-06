@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -78,6 +79,30 @@ class SelectExpressionIsolationTest {
         String rewritten = interceptor
                 .parserSingle("SELECT " + projection + " FROM zz_expression_anchor WHERE id=1", "projectionMapper");
         assertThat(rows(rewritten)).containsExactly(10);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void hiddenRowsCannotChangeJoinMatchesOrGroupEligibility(boolean permission) throws Exception {
+        BaseMultiTableInnerInterceptor interceptor = permission ? permission() : tenant();
+        String join = "SELECT a.id FROM zz_expression_anchor a LEFT JOIN zz_expression_secret s "
+                + "ON s.secret = (SELECT MAX(secret) FROM zz_expression_secret) WHERE s.secret IS NOT NULL";
+        String having = "SELECT id FROM zz_expression_anchor GROUP BY id "
+                + "HAVING EXISTS (SELECT 1 FROM zz_expression_secret WHERE secret > 50)";
+        assertThat(rows(interceptor.parserSingle(join, "projectionMapper"))).containsExactly(1);
+        assertThat(rows(interceptor.parserSingle(having, "projectionMapper"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void hiddenRowsCannotChangeTheFirstResult(boolean permission) throws Exception {
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("INSERT INTO zz_expression_anchor VALUES(900,1)");
+        }
+        BaseMultiTableInnerInterceptor interceptor = permission ? permission() : tenant();
+        String sql = "SELECT id FROM zz_expression_anchor "
+                + "ORDER BY ABS(id - (SELECT MAX(secret) FROM zz_expression_secret)) LIMIT 1";
+        assertThat(rows(interceptor.parserSingle(sql, "projectionMapper"))).containsExactly(1);
     }
 
     static Stream<Arguments> predicates() {
