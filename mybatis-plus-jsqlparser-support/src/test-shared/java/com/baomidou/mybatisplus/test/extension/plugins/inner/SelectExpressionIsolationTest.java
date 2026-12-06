@@ -167,6 +167,17 @@ class SelectExpressionIsolationTest {
     }
 
     @Test
+    void insertSelectUsesTheTargetTenantWhenBothSourcesHaveTenantColumns() throws Exception {
+        String sql = "INSERT INTO zz_expression_anchor (id) "
+                + "SELECT s.secret FROM zz_expression_anchor a JOIN zz_expression_secret s ON a.tenant_id = s.tenant_id";
+        try (Statement statement = connection.createStatement()) {
+            assertThat(statement.executeUpdate(tenant().parserMulti(sql, "projectionMapper"))).isOne();
+        }
+        assertThat(rows("SELECT tenant_id FROM zz_expression_anchor WHERE id = 10")).containsExactly(1);
+        assertThat(rows("SELECT id FROM zz_expression_anchor WHERE id = 900")).isEmpty();
+    }
+
+    @Test
     void permissionUpdateCannotCopyHiddenValuesIntoAnAllowedRow() throws Exception {
         try (Statement statement = connection.createStatement()) {
             statement.execute("ALTER TABLE zz_expression_anchor ADD balance INT");
