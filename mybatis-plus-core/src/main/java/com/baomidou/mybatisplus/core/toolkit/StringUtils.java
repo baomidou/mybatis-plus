@@ -50,7 +50,7 @@ public final class StringUtils {
     /**
      * 验证字符串是否是数据库字段
      */
-    private static final Pattern P_IS_COLUMN = Pattern.compile("^\\w\\S*[\\w\\d]*$");
+    private static final Pattern P_IS_COLUMN = Pattern.compile("[\\w$]\\S*", Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
      * 是否为大写命名
@@ -127,24 +127,30 @@ public final class StringUtils {
     }
 
     /**
-     * 判断字符串是否符合数据库字段的命名
+     * 以 Unicode 单词字符或 {@code $} 开头且不含空白的字符串视为未加引号的字段名。
      *
      * @param str 字符串
-     * @return 判断结果
+     * @return 字符串为 null 或不符合上述规则时返回 true
      */
     public static boolean isNotColumnName(String str) {
-        return !P_IS_COLUMN.matcher(str).matches();
+        return str == null || !P_IS_COLUMN.matcher(str).matches();
     }
 
     /**
-     * 获取真正的字段名
+     * 去除字段名最外层的一对反引号、双引号、单引号或方括号。
      *
      * @param column 字段名
-     * @return 字段名
+     * @return 去除成对定界符后的字段名，其余输入（包括 null）原样返回
      */
     public static String getTargetColumn(String column) {
-        if (isNotColumnName(column)) {
-            return column.substring(1, column.length() - 1);
+        if (column == null || column.length() < 2) {
+            return column;
+        }
+        int lastIndex = column.length() - 1;
+        char first = column.charAt(0);
+        char last = column.charAt(lastIndex);
+        if ((first == last && (first == '`' || first == '"' || first == '\'')) || (first == '[' && last == ']')) {
+            return column.substring(1, lastIndex);
         }
         return column;
     }

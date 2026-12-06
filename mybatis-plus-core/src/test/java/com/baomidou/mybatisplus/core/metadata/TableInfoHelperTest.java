@@ -12,6 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.mapping.ResultMap;
+import org.apache.ibatis.mapping.ResultMapping;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @Tag("unit")
 class TableInfoHelperTest {
@@ -342,6 +344,34 @@ class TableInfoHelperTest {
 
         @TableField("`name`")
         private Long name;
+    }
+
+    @Test
+    void shouldMapUnicodeAndDollarPrefixedColumns() {
+        MybatisConfiguration configuration = new MybatisConfiguration();
+        TableInfo tableInfo = TableInfoHelper
+                .initTableInfo(new MapperBuilderAssistant(configuration, ""), UnicodeResultMapEntity.class);
+        ResultMap resultMap = configuration.getResultMap(tableInfo.getResultMap());
+
+        assertThat(resultMap.getResultMappings()).extracting(ResultMapping::getProperty, ResultMapping::getColumn)
+                .containsExactlyInAnyOrder(
+                        tuple("id", "编号"), tuple("name", "名"), tuple("fullName", "姓名"), tuple("code", "$code"));
+    }
+
+    @TableName(value = "zz_unicode_result_map_entity", autoResultMap = true)
+    private static class UnicodeResultMapEntity {
+
+        @TableId("`编号`")
+        private Long id;
+
+        @TableField("名")
+        private String name;
+
+        @TableField("姓名")
+        private String fullName;
+
+        @TableField("$code")
+        private String code;
     }
 
     @Test

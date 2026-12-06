@@ -2,6 +2,10 @@ package com.baomidou.mybatisplus.core.toolkit;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,14 +32,27 @@ class StringUtilsTest {
         assertThat(StringUtils.isCapitalMode("TEST")).isTrue();
     }
 
-    /**
-     * 取列名
-     */
-    @Test
-    void getTargetColumn() {
-        assertThat(StringUtils.getTargetColumn("order")).isEqualTo("order");
-        assertThat(StringUtils.getTargetColumn("`order`")).isEqualTo("order");
-        assertThat(StringUtils.getTargetColumn("'order'")).isEqualTo("order");
+    @ParameterizedTest
+    @CsvSource(value = {"`order`, order", "'order', order", "\"order\", order", "[order], order", "`姓名`, 姓名", "`名`, 名",
+            "[], ||"}, quoteCharacter = '|')
+    void shouldStripPairedColumnDelimiters(String column, String expected) {
+        assertThat(StringUtils.getTargetColumn(column)).isEqualTo(expected);
+        assertThat(StringUtils.isNotColumnName(column)).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"order", "名", "姓名", "用户名", "$code"})
+    void shouldPreserveUnquotedColumnNames(String column) {
+        assertThat(StringUtils.getTargetColumn(column)).isEqualTo(column);
+        assertThat(StringUtils.isNotColumnName(column)).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"\"", "'", "`order", "[order`", "order name", "order\u3000name"})
+    void shouldPreserveInputWithoutPairedColumnDelimiters(String column) {
+        assertThat(StringUtils.getTargetColumn(column)).isEqualTo(column);
+        assertThat(StringUtils.isNotColumnName(column)).isTrue();
     }
 
     /**
