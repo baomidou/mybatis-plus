@@ -3,6 +3,8 @@ package com.baomidou.mybatisplus.extension.handlers;
 import com.baomidou.mybatisplus.test.handlers.TypeHandlerTestSupport;
 import com.baomidou.mybatisplus.test.model.UserBean;
 import org.apache.ibatis.type.JdbcType;
+import org.apache.ibatis.type.TypeHandler;
+import org.apache.ibatis.type.TypeHandlerRegistry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -20,6 +22,25 @@ import static org.mockito.Mockito.when;
 public class Jackson3TypeHandlerTest extends TypeHandlerTestSupport {
 
     private static final Jackson3TypeHandler JACKSON3_TYPE_HANDLER = new Jackson3TypeHandler(UserBean.class);
+
+    @Test
+    void registerByHandlerClass() {
+        TypeHandlerRegistry registry = new TypeHandlerRegistry();
+        TypeHandler<Object> defaultHandler = registry.getTypeHandler(Object.class, null);
+
+        registry.register(Jackson3TypeHandler.class);
+
+        assertThat(registry.getTypeHandler(Object.class, JdbcType.VARCHAR)).isInstanceOf(Jackson3TypeHandler.class);
+        assertThat(registry.getTypeHandler(Object.class, null)).isSameAs(defaultHandler);
+    }
+
+    @Test
+    void registerWithExplicitJavaType() {
+        TypeHandlerRegistry registry = new TypeHandlerRegistry();
+        registry.register(UserBean.class, Jackson3TypeHandler.class);
+
+        assertThat(registry.getTypeHandler(UserBean.class, JdbcType.VARCHAR)).isInstanceOf(Jackson3TypeHandler.class);
+    }
 
     @Test
     @Override
