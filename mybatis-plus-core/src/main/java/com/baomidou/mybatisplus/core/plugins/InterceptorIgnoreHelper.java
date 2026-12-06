@@ -160,8 +160,9 @@ public abstract class InterceptorIgnoreHelper {
     }
 
     /**
-     * 通过方法获取策略信息(优先级方法注解>当前类注解)
+     * 依次查找当前 Mapper 的方法策略、方法声明类的方法策略和当前 Mapper 的类级策略。
      *
+     * @param clz 当前 Mapper 接口
      * @param method 方法信息
      * @return 忽略策略信息
      * @see #initSqlParserInfoCache(Class)
@@ -170,8 +171,11 @@ public abstract class InterceptorIgnoreHelper {
      */
     public static IgnoreStrategy findIgnoreStrategy(Class<?> clz, Method method) {
         String className = clz.getName();
-        IgnoreStrategy ignoreStrategy = getIgnoreStrategy(
-                method.getDeclaringClass().getName() + StringPool.DOT + method.getName());
+        String methodName = method.getName();
+        IgnoreStrategy ignoreStrategy = getIgnoreStrategy(className + StringPool.DOT + methodName);
+        if (ignoreStrategy == null && clz != method.getDeclaringClass()) {
+            ignoreStrategy = getIgnoreStrategy(method.getDeclaringClass().getName() + StringPool.DOT + methodName);
+        }
         if (ignoreStrategy == null) {
             ignoreStrategy = getIgnoreStrategy(className);
         }
