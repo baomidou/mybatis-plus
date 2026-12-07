@@ -104,6 +104,11 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         // 处理 where 中的子查询
         Expression where = plainSelect.getWhere();
         processWhereSubSelect(where, whereSegment);
+        processSelectExpression(plainSelect.getHaving(), whereSegment);
+        if (CollectionUtils.isNotEmpty(plainSelect.getOrderByElements())) {
+            plainSelect.getOrderByElements()
+                    .forEach(order -> processSelectExpression(order.getExpression(), whereSegment));
+        }
 
         // 处理 fromItem
         FromItem fromItem = plainSelect.getFromItem();
@@ -243,7 +248,8 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         //对于 on 表达式写在最后的 join，需要记录下前面多个 on 的表名
         Deque<List<Table>> onTableDeque = new LinkedList<>();
         for (Join join : joins) {
-            // 处理 on 表达式
+            // 先处理原有 ON 中的子查询，避免再次遍历插件追加的条件。
+            join.getOnExpressions().forEach(on -> processSelectExpression(on, whereSegment));
             FromItem joinItem = JsqlParserAdapter.getJoinFromItem(join);
 
             // 获取当前 join 的表，subJoint 可以看作是一张表
