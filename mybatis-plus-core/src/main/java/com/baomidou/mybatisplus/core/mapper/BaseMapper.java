@@ -15,6 +15,7 @@
  */
 package com.baomidou.mybatisplus.core.mapper;
 
+import com.baomidou.mybatisplus.core.MapperBatchExecutor;
 import com.baomidou.mybatisplus.core.batch.BatchSqlSession;
 import com.baomidou.mybatisplus.core.batch.MybatisBatch;
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
@@ -33,7 +34,6 @@ import org.apache.ibatis.executor.BatchResult;
 import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
-import org.apache.ibatis.session.SqlSessionFactory;
 
 import java.io.Serializable;
 import java.util.*;
@@ -508,7 +508,7 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 插入（批量）
+     * 插入（批量）。事务边界见 {@link #insert(Collection, int)}。
      *
      * @param entityList 实体对象集合
      * @since 3.5.7
@@ -518,7 +518,11 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 插入（批量）
+     * 插入（批量）。
+     * <p>
+     * 使用 MyBatis-Plus 原生 JDBC 执行器的手动提交会话（含 {@link org.apache.ibatis.session.SqlSessionManager} 已启动的手动事务）须由调用方执行
+     * {@link SqlSession#commit()}；直接关闭会话会回滚未提交的写入。 其他会话沿用基于工厂的批处理路径。原生 JDBC 自动提交会话逐批提交，Spring 托管事务由事务管理器提交或回滚。
+     * </p>
      *
      * @param entityList 实体对象集合
      * @param batchSize 插入批次数量
@@ -527,12 +531,11 @@ public interface BaseMapper<T> extends Mapper<T> {
     default List<BatchResult> insert(Collection<T> entityList, int batchSize) {
         MapperProxyMetadata mapperProxyMetadata = MybatisUtils.getMapperProxy(this);
         MybatisBatch.Method<T> method = new MybatisBatch.Method<>(mapperProxyMetadata.getMapperInterface());
-        SqlSessionFactory sqlSessionFactory = MybatisUtils.getSqlSessionFactory(mapperProxyMetadata.getSqlSession());
-        return MybatisBatchUtils.execute(sqlSessionFactory, entityList, method.insert(), batchSize);
+        return MapperBatchExecutor.execute(mapperProxyMetadata.getSqlSession(), entityList, method.insert(), batchSize);
     }
 
     /**
-     * 根据ID 批量更新
+     * 根据ID 批量更新。事务边界见 {@link #updateById(Collection, int)}。
      *
      * @param entityList 实体对象集合
      * @since 3.5.7
@@ -542,7 +545,11 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 根据ID 批量更新
+     * 根据ID 批量更新。
+     * <p>
+     * 使用 MyBatis-Plus 原生 JDBC 手动事务时，调用方须执行 {@link SqlSession#commit()}，直接关闭会话会回滚未提交的更新。 其他会话沿用基于工厂的批处理路径。原生 JDBC
+     * 自动提交会话逐批提交，Spring 托管事务由事务管理器提交或回滚。
+     * </p>
      *
      * @param entityList 实体对象集合
      * @param batchSize 插入批次数量
@@ -551,12 +558,12 @@ public interface BaseMapper<T> extends Mapper<T> {
     default List<BatchResult> updateById(Collection<T> entityList, int batchSize) {
         MapperProxyMetadata mapperProxyMetadata = MybatisUtils.getMapperProxy(this);
         MybatisBatch.Method<T> method = new MybatisBatch.Method<>(mapperProxyMetadata.getMapperInterface());
-        SqlSessionFactory sqlSessionFactory = MybatisUtils.getSqlSessionFactory(mapperProxyMetadata.getSqlSession());
-        return MybatisBatchUtils.execute(sqlSessionFactory, entityList, method.updateById(), batchSize);
+        return MapperBatchExecutor
+                .execute(mapperProxyMetadata.getSqlSession(), entityList, method.updateById(), batchSize);
     }
 
     /**
-     * 批量修改或插入
+     * 批量修改或插入。事务边界见 {@link #insertOrUpdate(Collection, int)}。
      *
      * @param entityList 实体对象集合
      * @since 3.5.7
@@ -566,7 +573,11 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 批量修改或插入
+     * 批量修改或插入。
+     * <p>
+     * 使用 MyBatis-Plus 原生 JDBC 手动事务时，调用方须执行 {@link SqlSession#commit()}，直接关闭会话会回滚未提交的写入。 其他会话沿用基于工厂的批处理路径。原生 JDBC
+     * 自动提交会话在整次集合操作成功后提交，Spring 托管事务由事务管理器提交或回滚。
+     * </p>
      *
      * @param entityList 实体对象集合
      * @param batchSize 插入批次数量
@@ -589,7 +600,7 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 批量修改或插入
+     * 批量修改或插入。事务边界见 {@link #insertOrUpdate(Collection, int)}。
      *
      * @param entityList 实体对象集合
      * @since 3.5.7
@@ -600,7 +611,8 @@ public interface BaseMapper<T> extends Mapper<T> {
     }
 
     /**
-     * 批量修改或插入
+     * 批量修改或插入。使用 MyBatis-Plus 原生 JDBC 手动事务时，调用方须执行 {@link SqlSession#commit()}。其他会话的事务边界见
+     * {@link #insertOrUpdate(Collection, int)}。
      *
      * @param entityList 实体对象集合
      * @param batchSize 插入批次数量
@@ -610,9 +622,9 @@ public interface BaseMapper<T> extends Mapper<T> {
             int batchSize) {
         MapperProxyMetadata mapperProxyMetadata = MybatisUtils.getMapperProxy(this);
         MybatisBatch.Method<T> method = new MybatisBatch.Method<>(mapperProxyMetadata.getMapperInterface());
-        SqlSessionFactory sqlSessionFactory = MybatisUtils.getSqlSessionFactory(mapperProxyMetadata.getSqlSession());
-        return MybatisBatchUtils.saveOrUpdate(
-                sqlSessionFactory, entityList, method.insert(), insertPredicate, method.updateById(), batchSize);
+        return MapperBatchExecutor.saveOrUpdate(
+                mapperProxyMetadata.getSqlSession(), entityList, method.insert(), insertPredicate, method.updateById(),
+                batchSize);
     }
 
 }

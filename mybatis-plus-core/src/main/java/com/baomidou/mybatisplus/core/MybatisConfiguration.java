@@ -25,10 +25,14 @@ import lombok.Getter;
 import lombok.Setter;
 import org.apache.ibatis.binding.MapperRegistry;
 import org.apache.ibatis.cache.Cache;
+import org.apache.ibatis.executor.BatchExecutor;
+import org.apache.ibatis.executor.CachingExecutor;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.keygen.KeyGenerator;
+import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.logging.Log;
 import org.apache.ibatis.logging.LogFactory;
+import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMap;
@@ -37,8 +41,11 @@ import org.apache.ibatis.parsing.XNode;
 import org.apache.ibatis.scripting.LanguageDriver;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.ExecutorType;
+import org.apache.ibatis.session.ResultHandler;
+import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.transaction.Transaction;
+import org.apache.ibatis.transaction.jdbc.JdbcTransaction;
 import org.apache.ibatis.type.TypeHandler;
 
 import java.util.Collection;
@@ -384,7 +391,30 @@ public class MybatisConfiguration extends Configuration {
     }
 
     @Override
+    public StatementHandler newStatementHandler(Executor executor, MappedStatement statement, Object parameter,
+            RowBounds rowBounds, ResultHandler resultHandler, BoundSql boundSql) {
+        StatementHandler handler = super.newStatementHandler(
+                executor, statement, parameter, rowBounds, resultHandler, boundSql);
+        if (executor instanceof BatchExecutor) {
+            Transaction transaction = executor.getTransaction();
+            if (transaction instanceof MapperCollectionBatch.BorrowedTransaction) {
+                return new MapperCollectionBatch.BindingHandler(handler, statement,
+                        (MapperCollectionBatch.BorrowedTransaction) transaction);
+            }
+        }
+        return handler;
+    }
+
+    @Override
     public Executor newExecutor(Transaction transaction, ExecutorType executorType) {
+        if (executorType == ExecutorType.BATCH && transaction instanceof MapperCollectionBatch.BorrowedTransaction) {
+            Executor batch = new MapperCollectionBatch(this, (MapperCollectionBatch.BorrowedTransaction) transaction);
+            return (Executor) interceptorChain.pluginAll(isCacheEnabled() ? new CachingExecutor(batch) : batch);
+        }
+        if (transaction instanceof JdbcTransaction) {
+            return new MapperBatchExecutor(this, transaction, executorType == null ? defaultExecutorType : executorType,
+                    interceptorChain);
+        }
         return super.newExecutor(transaction, executorType);
     }
 

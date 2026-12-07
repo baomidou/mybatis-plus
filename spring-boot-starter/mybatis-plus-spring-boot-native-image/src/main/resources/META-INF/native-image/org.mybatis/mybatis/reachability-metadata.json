@@ -1,6 +1,16 @@
 {
   "reflection": [
     {
+      "condition": {"typeReached": "com.baomidou.mybatisplus.core.MapperBatchExecutor"},
+      "type": "org.apache.ibatis.session.defaults.DefaultSqlSession",
+      "fields": [{"name": "executor"}, {"name": "autoCommit"}]
+    },
+    {
+      "condition": {"typeReached": "com.baomidou.mybatisplus.core.MapperBatchExecutor"},
+      "type": "org.apache.ibatis.session.SqlSessionManager",
+      "fields": [{"name": "localSqlSession"}]
+    },
+    {
       "condition": {"typeReached": "org.apache.ibatis.scripting.LanguageDriverRegistry"},
       "type": "org.apache.ibatis.scripting.defaults.RawLanguageDriver",
       "methods": [{"name": "<init>", "parameterTypes": []}]
