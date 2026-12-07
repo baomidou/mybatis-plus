@@ -257,8 +257,9 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
 
             if (joinTables != null && !joinTables.isEmpty()) {
 
-                // 如果是隐式内连接
-                if (join.isSimple() || isInnerUsingJoin(join)) {
+                // 无 ON 的交叉连接与逗号连接一样，保留两侧表供后续 ON 或 WHERE 追加条件。
+                if (join.isSimple() || (join.isCross() && join.getOnExpressions().isEmpty())
+                        || isInnerUsingJoin(join)) {
                     mainTables.addAll(joinTables);
                     leftTable = joinTables.get(0);
                     continue;

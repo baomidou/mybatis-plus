@@ -14,6 +14,7 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 import net.sf.jsqlparser.expression.LongValue;
 import org.apache.ibatis.annotations.CacheNamespace;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cache.Cache;
 import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Tag;
@@ -217,8 +218,20 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
                 """);
     }
 
+    @Test
+    void crossJoinOnlyPairsRowsWithinTheCurrentTenant() {
+        doTest(mapper -> {
+            mapper.insert(new Entity().setId(10L));
+            mapper.insert(new Entity().setId(20L));
+            assertThat(mapper.pairedIds()).containsExactlyInAnyOrder(10L, 20L);
+        });
+    }
+
     @CacheNamespace
     public interface EntityMapper extends BaseMapper<Entity> {
+
+        @Select("SELECT b.id FROM entity a CROSS JOIN entity b WHERE a.id = 10")
+        List<Long> pairedIds();
 
         /*
          * 请注意: Mybatis的接口方法虽然支持重载,但是底层MappedStatement是只能有一份的,也就是MappedStatement(类名+方法名)组成唯一性.
