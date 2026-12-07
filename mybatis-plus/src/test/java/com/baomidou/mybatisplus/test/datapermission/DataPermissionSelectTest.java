@@ -19,7 +19,10 @@ import org.apache.ibatis.annotations.Result;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cursor.Cursor;
+import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
@@ -41,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @MethodSource("handlers")
 class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.DataPermissionItemMapper> {
 
+    private int cursorCalls;
     private boolean expectPermission = true;
 
     DataPermissionSelectTest(DataPermissionHandler handler) {
@@ -48,6 +52,14 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
         interceptor.addInnerInterceptor(new DataPermissionInterceptor(handler));
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.H2));
         interceptor.addInnerInterceptor(new InnerInterceptor() {
+
+            @Override
+            public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter,
+                    RowBounds rowBounds) {
+                assertThat(ms.getId()).endsWith(expectPermission ? ".cursor" : ".ignoredCursor");
+                assertThat(rowBounds).isSameAs(RowBounds.DEFAULT);
+                cursorCalls++;
+            }
 
             @Override
             public void beforePrepare(StatementHandler sh, Connection connection, Integer transactionTimeout) {
@@ -76,6 +88,7 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
     @Test
     void cursorFiltersDepartments() throws IOException {
         try (SqlSession session = sqlSession(null); Cursor<Integer> cursor = session.getMapper(mapper).cursor()) {
+            assertThat(cursorCalls).isOne();
             assertThat(cursor).containsExactly(1, 3);
         }
     }
@@ -85,6 +98,7 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
         expectPermission = false;
         try (SqlSession session = sqlSession(null);
                 Cursor<Integer> cursor = session.getMapper(mapper).ignoredCursor()) {
+            assertThat(cursorCalls).isOne();
             assertThat(cursor).containsExactly(1, 2, 3);
         }
     }
@@ -97,6 +111,7 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
             Page<Integer> page = new Page<>(2, 1);
             page.setCountId(countId);
             Page<Integer> result = m.page(page);
+            assertThat(cursorCalls).isZero();
             assertThat(result.getTotal()).isEqualTo(2);
             assertThat(result.getRecords()).containsExactly(3);
         });
