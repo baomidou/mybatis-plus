@@ -117,7 +117,14 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
         }
         Select select = insert.getSelect();
         if (select != null && !(select instanceof Values)) { //fix github issue 4998  修复升级到4.5版本的问题
-            this.processInsertSelect(select, (String) obj);
+            if (select instanceof PlainSelect && isJoinedProjection((PlainSelect) select)) {
+                // 关联来源可能都有租户列，直接写入目标租户值，避免列歧义及外连接补空。
+                PlainSelect plainSelect = (PlainSelect) select;
+                processPlainSelect(plainSelect, (String) obj);
+                plainSelect.addSelectItems(new SelectItem<>(tenantId));
+            } else {
+                this.processInsertSelect(select, (String) obj);
+            }
         } else if (insert.getValues() != null) {
             // fixed github pull/295
             Values values = insert.getValues();
@@ -185,6 +192,12 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
                 .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
         processSelectExpression(delete.getWhere(), (String) obj);
         delete.setWhere(this.andExpression(delete.getTable(), delete.getWhere(), (String) obj));
+    }
+
+    private boolean isJoinedProjection(PlainSelect select) {
+        List<SelectItem<?>> items = select.getSelectItems();
+        return CollectionUtils.isNotEmpty(select.getJoins())
+                && !(items.size() == 1 && items.get(0).getExpression() instanceof AllColumns);
     }
 
     /**
