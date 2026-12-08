@@ -114,11 +114,11 @@ springGroups.each { id, upstream ->
 }
 
 def autoConfigurationGroups = [
-    boot2: [directory: 'boot2', release: 8, version: mybatisSpringBootStarterVersion,
+    boot2: [directory: 'boot2', release: 8, version: mybatisSpringBootStarterVersion, springVersion: mybatisSpringVersion,
             owner: localProject(sourceMappings.boot2.getProperty('moudle'))],
-    boot3: [directory: 'boot3', release: 17, version: mybatisSpringBoot3StarterVersion,
+    boot3: [directory: 'boot3', release: 17, version: mybatisSpringBoot3StarterVersion, springVersion: mybatisSpring3Version,
             owner: localProject(sourceMappings.boot3.getProperty('moudle'))],
-    boot4: [directory: 'boot4', release: 17, version: mybatisSpringBoot4StarterVersion,
+    boot4: [directory: 'boot4', release: 17, version: mybatisSpringBoot4StarterVersion, springVersion: mybatisSpring4Version,
             owner: localProject(sourceMappings.boot4.getProperty('moudle'))]
 ]
 
@@ -139,10 +139,15 @@ autoConfigurationGroups.each { id, upstream ->
         canBeConsumed = false
     }
     upstream.classpath = ownerClasspath
-    dependencies.add(ownerClasspath.name,
-        "org.mybatis.spring.boot:mybatis-spring-boot-starter:${upstream.version}")
-    dependencies.add(ownerClasspath.name,
-        "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${upstream.version}")
+    // Use the repository's MyBatis and MyBatis-Spring versions for each Boot generation.
+    dependencies.add(ownerClasspath.name, "${lib.mybatis}")
+    dependencies.add(ownerClasspath.name, "org.mybatis:mybatis-spring:${upstream.springVersion}")
+    ['mybatis-spring-boot-starter', 'mybatis-spring-boot-starter-test'].each { module ->
+        dependencies.add(ownerClasspath.name, "org.mybatis.spring.boot:${module}:${upstream.version}") {
+            exclude group: 'org.mybatis', module: 'mybatis'
+            exclude group: 'org.mybatis', module: 'mybatis-spring'
+        }
+    }
     def upstreamSources = configurations.create("${id}Sources") {
         canBeResolved = true
         canBeConsumed = false
@@ -162,17 +167,10 @@ autoConfigurationGroups.each { id, upstream ->
     def upstreamSourceSet = sourceSets.create(id)
     upstreamSourceSet.java.setSrcDirs(["src/main/java/${upstream.directory}"])
     sourceSets.main.java.exclude("${upstream.directory}/**")
+    // Binary dependencies supply peer classes and optional language drivers for recorded sources.
+    configurations.getByName(upstreamSourceSet.compileOnlyConfigurationName).extendsFrom(ownerClasspath)
     configurations.getByName(upstreamSourceSet.compileClasspathConfigurationName)
         .shouldResolveConsistentlyWith(ownerClasspath)
-    // Binary dependencies supply peer classes and optional language drivers for recorded sources.
-    dependencies.addProvider(upstreamSourceSet.compileOnlyConfigurationName, providers.provider {
-        def version = resolvedBootModuleVersion(upstream, 'mybatis-spring-boot-starter')
-        "org.mybatis.spring.boot:mybatis-spring-boot-starter:${version}".toString()
-    })
-    dependencies.addProvider(upstreamSourceSet.compileOnlyConfigurationName, providers.provider {
-        def version = resolvedBootModuleVersion(upstream, 'mybatis-spring-boot-starter-test')
-        "org.mybatis.spring.boot:mybatis-spring-boot-starter-test:${version}".toString()
-    })
     ['mybatis-thymeleaf', 'mybatis-velocity', 'mybatis-freemarker'].each { library ->
         dependencies.add(upstreamSourceSet.compileOnlyConfigurationName, lib[library])
     }
