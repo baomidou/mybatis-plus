@@ -66,7 +66,13 @@ public class JdbcUtils {
      */
     public static DbType getDbType(String jdbcUrl) {
         Assert.isFalse(StringUtils.isBlank(jdbcUrl), "Error: The jdbcUrl is Null, Cannot read database type");
-        String url = jdbcUrl.toLowerCase(Locale.ROOT);
+        int queryStart = jdbcUrl.indexOf('?');
+        int propertyStart = jdbcUrl.indexOf(';');
+        int urlEnd = queryStart < 0 ? jdbcUrl.length() : queryStart;
+        if (propertyStart >= 0) {
+            urlEnd = Math.min(urlEnd, propertyStart);
+        }
+        String url = jdbcUrl.substring(0, urlEnd).toLowerCase(Locale.ROOT);
         if (url.contains(":mysql:") || url.contains(":cobar:")) {
             return DbType.MYSQL;
         } else if (url.contains(":mariadb:")) {

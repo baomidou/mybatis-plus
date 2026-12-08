@@ -119,6 +119,18 @@ public class JdbcUtilsTest {
     }
 
     @Test
+    void ignoresDatabaseTokensInQueryProperties() {
+        assertThat(JdbcUtils.getDbType("jdbc:postgresql://localhost/test?ApplicationName=import:mysql:orders"))
+                .isEqualTo(DbType.POSTGRE_SQL);
+    }
+
+    @Test
+    void ignoresDriverTokensInSemicolonProperties() {
+        assertThat(JdbcUtils.getDbType("jdbc:sqlserver://localhost:1433;applicationName=import:jtds:orders"))
+                .isEqualTo(DbType.SQL_SERVER);
+    }
+
+    @Test
     void unknownJdbcUrlFallsBackToOther() {
         assertThat(JdbcUtils.getDbType("jdbc:unknowndb://127.0.0.1:3306/test")).isEqualTo(DbType.OTHER);
     }
