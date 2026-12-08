@@ -16,6 +16,7 @@
 package com.baomidou.mybatisplus.extension.plugins;
 
 import com.baomidou.mybatisplus.core.toolkit.ClassUtils;
+import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.core.toolkit.StringPool;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.toolkit.PropertyMapper;
@@ -63,9 +64,12 @@ public class MybatisPlusInterceptor implements Interceptor {
             MappedStatement ms = (MappedStatement) args[0];
             if (args.length == 3) {
                 RowBounds rowBounds = (RowBounds) args[2];
+                BoundSql boundSql = ms.getBoundSql(parameter);
                 for (InnerInterceptor interceptor : interceptors) {
-                    interceptor.beforeQueryCursor(executor, ms, parameter, rowBounds);
+                    interceptor.beforeQueryCursor(executor, ms, parameter, rowBounds, boundSql);
                 }
+                // queryCursor 会重新从 MappedStatement 获取 BoundSql，副本只用于本次调用。
+                args[0] = PluginUtils.copyMappedStatement(ms, ignored -> boundSql);
                 return invocation.proceed();
             }
             if (!isUpdate && ms.getSqlCommandType() == SqlCommandType.SELECT) {

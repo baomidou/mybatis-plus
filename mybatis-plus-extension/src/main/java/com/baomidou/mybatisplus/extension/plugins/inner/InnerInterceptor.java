@@ -73,16 +73,16 @@ public interface InnerInterceptor {
     }
 
     /**
-     * 在 {@link Executor#queryCursor(MappedStatement, Object, RowBounds)} 执行前调用。 游标查询不经过普通查询回调，实际 SQL 可在
-     * {@link #beforePrepare} 中处理。
+     * 在 {@link Executor#queryCursor(MappedStatement, Object, RowBounds)} 执行前处理本次游标查询的 SQL。
      *
      * @param executor 执行器
-     * @param ms 映射语句
+     * @param ms 原始映射语句
      * @param parameter 查询参数
      * @param rowBounds 行范围
+     * @param boundSql 本次查询的 SQL 与参数映射
      */
-    default void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds)
-            throws SQLException {
+    default void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) throws SQLException {
         // do nothing
     }
 

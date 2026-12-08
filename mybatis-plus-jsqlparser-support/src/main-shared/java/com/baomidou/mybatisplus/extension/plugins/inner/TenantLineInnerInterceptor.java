@@ -37,6 +37,7 @@ import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
 
@@ -63,23 +64,36 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     @Override
     public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
             ResultHandler resultHandler, BoundSql boundSql) throws SQLException {
-        if (InterceptorIgnoreHelper.willIgnoreTenantLine(ms.getId())) {
+        applySelectTenantLine(ms.getId(), boundSql);
+    }
+
+    @Override
+    public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) {
+        applySelectTenantLine(ms.getId(), boundSql);
+    }
+
+    private void applySelectTenantLine(String statementId, BoundSql boundSql) {
+        if (InterceptorIgnoreHelper.willIgnoreTenantLine(statementId)) {
+            boundSql.setAdditionalParameter(TENANT_LINE_ALREADY_PARSED, false);
             return;
         }
-        boundSql.setAdditionalParameter(TENANT_LINE_ALREADY_PARSED, true);
         PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
         mpBs.sql(parserSingle(mpBs.sql(), null));
+        boundSql.setAdditionalParameter(TENANT_LINE_ALREADY_PARSED, true);
     }
 
     @Override
     public void beforePrepare(StatementHandler sh, Connection connection, Integer transactionTimeout) {
         PluginUtils.MPStatementHandler mpSh = PluginUtils.mpStatementHandler(sh);
         BoundSql boundSql = mpSh.boundSql();
-        if (!boundSql.hasAdditionalParameter(TENANT_LINE_ALREADY_PARSED)) {
-            MappedStatement ms = mpSh.mappedStatement();
-            if (InterceptorIgnoreHelper.willIgnoreTenantLine(ms.getId())) {
-                return;
-            }
+        if (boundSql.hasAdditionalParameter(TENANT_LINE_ALREADY_PARSED)) {
+            return;
+        }
+        MappedStatement ms = mpSh.mappedStatement();
+        if (ms.getSqlCommandType() == SqlCommandType.SELECT) {
+            applySelectTenantLine(ms.getId(), boundSql);
+        } else if (!InterceptorIgnoreHelper.willIgnoreTenantLine(ms.getId())) {
             PluginUtils.MPBoundSql mpBs = mpSh.mPBoundSql();
             mpBs.sql(parserMulti(mpBs.sql(), null));
         }

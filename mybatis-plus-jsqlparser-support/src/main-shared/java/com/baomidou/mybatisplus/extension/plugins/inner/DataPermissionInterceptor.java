@@ -59,20 +59,31 @@ import java.sql.SQLException;
 public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor implements InnerInterceptor {
 
     private static final String DATA_PERMISSION_ALREADY_PARSED = "_MP_DATA_PERMISSION_ALREADY_PARSED";
+
     private DataPermissionHandler dataPermissionHandler;
 
     @SuppressWarnings("RedundantThrows")
     @Override
     public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
             ResultHandler resultHandler, BoundSql boundSql) throws SQLException {
-        if (InterceptorIgnoreHelper.willIgnoreDataPermission(ms.getId())) {
-            // 自动 count 使用独立的 statement id，通过附加参数继承主查询的忽略设置。
+        applySelectPermission(ms.getId(), boundSql);
+    }
+
+    @Override
+    public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) {
+        applySelectPermission(ms.getId(), boundSql);
+    }
+
+    private void applySelectPermission(String statementId, BoundSql boundSql) {
+        if (InterceptorIgnoreHelper.willIgnoreDataPermission(statementId)) {
+            // 自动 count 复制该标记，继承主查询的忽略决定。
             boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, false);
             return;
         }
-        boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, true);
         PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
-        mpBs.sql(parserSingle(mpBs.sql(), ms.getId()));
+        mpBs.sql(parserSingle(mpBs.sql(), statementId));
+        boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, true);
     }
 
     @Override
@@ -88,13 +99,9 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
             mpBs.sql(parserMulti(mpBs.sql(), ms.getId()));
         } else if (sct == SqlCommandType.SELECT) {
             BoundSql boundSql = mpSh.boundSql();
-            if (boundSql.hasAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED)
-                    || InterceptorIgnoreHelper.willIgnoreDataPermission(ms.getId())) {
-                return;
+            if (!boundSql.hasAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED)) {
+                applySelectPermission(ms.getId(), boundSql);
             }
-            PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
-            mpBs.sql(parserSingle(mpBs.sql(), ms.getId()));
-            boundSql.setAdditionalParameter(DATA_PERMISSION_ALREADY_PARSED, true);
         }
     }
 

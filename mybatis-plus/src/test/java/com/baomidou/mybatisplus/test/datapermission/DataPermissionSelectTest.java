@@ -15,13 +15,16 @@ import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.schema.Column;
 import org.apache.ibatis.annotations.Many;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Result;
 import org.apache.ibatis.annotations.Results;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cursor.Cursor;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.Named;
@@ -54,8 +57,8 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
         interceptor.addInnerInterceptor(new InnerInterceptor() {
 
             @Override
-            public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter,
-                    RowBounds rowBounds) {
+            public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+                    BoundSql boundSql) {
                 assertThat(ms.getId()).endsWith(expectPermission ? ".cursor" : ".ignoredCursor");
                 assertThat(rowBounds).isSameAs(RowBounds.DEFAULT);
                 cursorCalls++;
@@ -63,11 +66,12 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
 
             @Override
             public void beforePrepare(StatementHandler sh, Connection connection, Integer transactionTimeout) {
-                String sql = sh.getBoundSql().getSql();
+                BoundSql boundSql = sh.getBoundSql();
                 if (expectPermission) {
-                    assertThat(sql).containsOnlyOnce("dept_id = 10");
+                    assertThat(boundSql.getSql()).containsOnlyOnce("dept_id = 10");
                 } else {
-                    assertThat(sql).doesNotContain("dept_id");
+                    assertThat(boundSql.getSql()).doesNotContain("dept_id");
+                    assertThat(boundSql.getAdditionalParameter("_MP_DATA_PERMISSION_ALREADY_PARSED")).isEqualTo(false);
                 }
             }
         });
@@ -87,7 +91,8 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
 
     @Test
     void cursorFiltersDepartments() throws IOException {
-        try (SqlSession session = sqlSession(null); Cursor<Integer> cursor = session.getMapper(mapper).cursor()) {
+        try (SqlSession session = sqlSession(null);
+                Cursor<Integer> cursor = session.getMapper(mapper).cursor(List.of(1, 2, 3))) {
             assertThat(cursorCalls).isOne();
             assertThat(cursor).containsExactly(1, 3);
         }
@@ -97,9 +102,28 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
     void cursorHonorsIgnore() throws IOException {
         expectPermission = false;
         try (SqlSession session = sqlSession(null);
-                Cursor<Integer> cursor = session.getMapper(mapper).ignoredCursor()) {
+                Cursor<Integer> cursor = session.getMapper(mapper).ignoredCursor(List.of(1, 2, 3))) {
             assertThat(cursorCalls).isOne();
             assertThat(cursor).containsExactly(1, 2, 3);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cursorReuseHonorsPermissionInEitherOrder(boolean restrictedFirst) throws IOException {
+        try (SqlSession session = sqlSession(ExecutorType.REUSE)) {
+            DataPermissionItemMapper itemMapper = session.getMapper(mapper);
+            assertCursorPermission(itemMapper, restrictedFirst);
+            assertCursorPermission(itemMapper, !restrictedFirst);
+            assertThat(cursorCalls).isEqualTo(2);
+        }
+    }
+
+    private void assertCursorPermission(DataPermissionItemMapper mapper, boolean restricted) throws IOException {
+        expectPermission = restricted;
+        List<Integer> ids = List.of(1, 2);
+        try (Cursor<Integer> cursor = restricted ? mapper.cursor(ids) : mapper.ignoredCursor(ids)) {
+            assertThat(cursor).containsExactlyElementsOf(restricted ? List.of(1) : ids);
         }
     }
 
@@ -148,12 +172,20 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
 
         String SELECT_IDS = "SELECT id FROM zz_data_permission_item ORDER BY id";
 
-        @Select(SELECT_IDS)
-        Cursor<Integer> cursor();
+        String SELECT_CURSOR_IDS = """
+                <script>
+                SELECT id FROM zz_data_permission_item WHERE id IN
+                <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+                ORDER BY id
+                </script>
+                """;
+
+        @Select(SELECT_CURSOR_IDS)
+        Cursor<Integer> cursor(@Param("ids") List<Integer> ids);
 
         @InterceptorIgnore(dataPermission = "true")
-        @Select(SELECT_IDS)
-        Cursor<Integer> ignoredCursor();
+        @Select(SELECT_CURSOR_IDS)
+        Cursor<Integer> ignoredCursor(@Param("ids") List<Integer> ids);
 
         @Select(SELECT_IDS)
         Page<Integer> page(Page<Integer> page);

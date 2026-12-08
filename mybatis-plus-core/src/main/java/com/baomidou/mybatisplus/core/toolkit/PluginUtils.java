@@ -21,6 +21,7 @@ import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMapping;
+import org.apache.ibatis.mapping.SqlSource;
 import org.apache.ibatis.plugin.Plugin;
 import org.apache.ibatis.reflection.DefaultReflectorFactory;
 import org.apache.ibatis.reflection.MetaObject;
@@ -84,6 +85,41 @@ public abstract class PluginUtils {
      */
     public static void setAdditionalParameter(BoundSql boundSql, Map<String, Object> additionalParameters) {
         additionalParameters.forEach(boundSql::setAdditionalParameter);
+    }
+
+    /**
+     * 复制映射语句并替换其 SQL 来源。
+     *
+     * @param original 原始映射语句
+     * @param sqlSource 副本使用的 SQL 来源
+     * @return 使用指定 SQL 来源的映射语句副本
+     */
+    public static MappedStatement copyMappedStatement(MappedStatement original, SqlSource sqlSource) {
+        MappedStatement.Builder builder = new MappedStatement.Builder(original.getConfiguration(), original.getId(),
+                sqlSource, original.getSqlCommandType());
+        builder.resource(original.getResource());
+        builder.fetchSize(original.getFetchSize());
+        builder.timeout(original.getTimeout());
+        builder.statementType(original.getStatementType());
+        builder.resultSetType(original.getResultSetType());
+        builder.parameterMap(original.getParameterMap());
+        builder.resultMaps(original.getResultMaps());
+        builder.cache(original.getCache());
+        builder.flushCacheRequired(original.isFlushCacheRequired());
+        builder.useCache(original.isUseCache());
+        builder.resultOrdered(original.isResultOrdered());
+        builder.keyGenerator(original.getKeyGenerator());
+        builder.keyProperty(joinNames(original.getKeyProperties()));
+        builder.keyColumn(joinNames(original.getKeyColumns()));
+        builder.databaseId(original.getDatabaseId());
+        builder.lang(original.getLang());
+        builder.resultSets(joinNames(original.getResultSets()));
+        builder.dirtySelect(original.isDirtySelect());
+        return builder.build();
+    }
+
+    private static String joinNames(String[] names) {
+        return names == null ? null : String.join(",", names);
     }
 
     public static MPBoundSql mpBoundSql(BoundSql boundSql) {

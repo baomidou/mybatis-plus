@@ -14,13 +14,20 @@ import lombok.Data;
 import lombok.experimental.Accessors;
 import net.sf.jsqlparser.expression.LongValue;
 import org.apache.ibatis.annotations.CacheNamespace;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cache.Cache;
+import org.apache.ibatis.cursor.Cursor;
 import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.session.ExecutorType;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -227,8 +234,49 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void cursorReuseHonorsTenantIgnoreInEitherOrder(boolean restrictedFirst) throws IOException {
+        doTestAutoCommit(mapper -> assertThat(mapper.insert(new Entity().setId(1L))).isOne());
+        try (var session = sqlSession(ExecutorType.REUSE)) {
+            EntityMapper entityMapper = session.getMapper(mapper);
+            assertCursorTenant(entityMapper, restrictedFirst);
+            assertCursorTenant(entityMapper, !restrictedFirst);
+        }
+    }
+
+    private void assertCursorTenant(EntityMapper mapper, boolean restricted) throws IOException {
+        try (Cursor<Long> cursor = restricted ? mapper.tenantCursor(1L) : mapper.ignoredTenantCursor(1L)) {
+            List<Long> ids = new ArrayList<>();
+            cursor.forEach(ids::add);
+            assertThat(ids).containsExactlyElementsOf(restricted ? List.of(1L) : List.of(1L, 1111L));
+        }
+    }
+
+    @Test
+    void autoCountHonorsTenantIgnore() {
+        doTest(mapper -> {
+            Page<Long> page = mapper.ignoredTenantPage(new Page<>(1, 10));
+            assertThat(page.getTotal()).isOne();
+            assertThat(page.getRecords()).containsExactly(1111L);
+        });
+    }
+
     @CacheNamespace
     public interface EntityMapper extends BaseMapper<Entity> {
+
+        String SELECT_CURSOR_IDS = "SELECT id FROM entity WHERE id >= #{minId} ORDER BY id";
+
+        @Select(SELECT_CURSOR_IDS)
+        Cursor<Long> tenantCursor(@Param("minId") long minId);
+
+        @InterceptorIgnore(tenantLine = "true")
+        @Select(SELECT_CURSOR_IDS)
+        Cursor<Long> ignoredTenantCursor(@Param("minId") long minId);
+
+        @InterceptorIgnore(tenantLine = "true")
+        @Select("SELECT id FROM entity ORDER BY id")
+        Page<Long> ignoredTenantPage(Page<Long> page);
 
         @Select("SELECT b.id FROM entity a CROSS JOIN entity b WHERE a.id = 10")
         List<Long> pairedIds();
