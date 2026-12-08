@@ -40,6 +40,8 @@ import java.util.*;
 @SuppressWarnings({"rawtypes"})
 @Intercepts({@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}),
         @Signature(type = StatementHandler.class, method = "getBoundSql", args = {}),
+        @Signature(type = Executor.class, method = "queryCursor", args = {MappedStatement.class, Object.class,
+                RowBounds.class}),
         @Signature(type = Executor.class, method = "update", args = {MappedStatement.class, Object.class}),
         @Signature(type = Executor.class, method = "query", args = {MappedStatement.class, Object.class,
                 RowBounds.class, ResultHandler.class}),
@@ -59,6 +61,13 @@ public class MybatisPlusInterceptor implements Interceptor {
             Object parameter = args[1];
             boolean isUpdate = args.length == 2;
             MappedStatement ms = (MappedStatement) args[0];
+            if (args.length == 3) {
+                RowBounds rowBounds = (RowBounds) args[2];
+                for (InnerInterceptor interceptor : interceptors) {
+                    interceptor.beforeQueryCursor(executor, ms, parameter, rowBounds);
+                }
+                return invocation.proceed();
+            }
             if (!isUpdate && ms.getSqlCommandType() == SqlCommandType.SELECT) {
                 RowBounds rowBounds = (RowBounds) args[2];
                 ResultHandler resultHandler = (ResultHandler) args[3];
