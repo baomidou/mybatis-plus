@@ -6,11 +6,16 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.ReplacePlaceholderInnerInterceptor;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Data;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.cursor.Cursor;
 import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.session.ExecutorType;
+import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -40,6 +45,14 @@ public class ReplacePlaceholderTest extends DbTestSupport<ReplacePlaceholderTest
     @Test
     void excludesAllOrdinaryFieldsAndSelectsOnlyPrimaryKeys() {
         doTest(mapper -> assertThat(mapper.selectOnlyIds()).containsExactly(1L, 2L));
+    }
+
+    @Test
+    void replacesProjectionPlaceholderInCursorQuery() throws IOException {
+        try (SqlSession session = sqlSession(ExecutorType.REUSE);
+                Cursor<Long> cursor = session.getMapper(EntityMapper.class).selectIdCursor(1L)) {
+            assertThat(cursor).containsExactly(2L);
+        }
     }
 
     @Override
@@ -94,6 +107,9 @@ public class ReplacePlaceholderTest extends DbTestSupport<ReplacePlaceholderTest
 
         @Select("select {@entity-name,age} from entity order by id")
         List<Long> selectOnlyIds();
+
+        @Select("select {@entity-name,age} from entity where id > #{minId}")
+        Cursor<Long> selectIdCursor(@Param("minId") long minId);
 
         @Select("select {@entity-name,id} from entity")
         List<Entity> selectAll();

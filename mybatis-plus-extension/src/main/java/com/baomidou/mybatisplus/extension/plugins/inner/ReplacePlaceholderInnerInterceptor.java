@@ -53,6 +53,16 @@ public class ReplacePlaceholderInnerInterceptor implements InnerInterceptor {
     @Override
     public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
             ResultHandler resultHandler, BoundSql boundSql) throws SQLException {
+        replacePlaceholder(boundSql);
+    }
+
+    @Override
+    public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) {
+        replacePlaceholder(boundSql);
+    }
+
+    private void replacePlaceholder(BoundSql boundSql) {
         String sql = boundSql.getSql();
         List<String> find = SqlUtils.findPlaceholder(sql);
         if (CollectionUtils.isNotEmpty(find)) {

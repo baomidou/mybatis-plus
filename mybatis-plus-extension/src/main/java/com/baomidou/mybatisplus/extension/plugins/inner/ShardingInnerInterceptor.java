@@ -52,6 +52,12 @@ public class ShardingInnerInterceptor implements InnerInterceptor {
     }
 
     @Override
+    public void beforeQueryCursor(Executor executor, MappedStatement statement, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) {
+        changeDatasource(statement, parameter);
+    }
+
+    @Override
     public void beforeUpdate(Executor executor, MappedStatement statement, Object parameter) throws SQLException {
         changeDatasource(statement, parameter);
     }

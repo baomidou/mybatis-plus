@@ -73,12 +73,22 @@ public class DynamicTableNameInnerInterceptor implements InnerInterceptor {
     @Override
     public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
             ResultHandler resultHandler, BoundSql boundSql) throws SQLException {
-        if (InterceptorIgnoreHelper.willIgnoreDynamicTableName(ms.getId())) {
+        applyDynamicTableName(ms.getId(), boundSql);
+    }
+
+    @Override
+    public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
+            BoundSql boundSql) {
+        applyDynamicTableName(ms.getId(), boundSql);
+    }
+
+    private void applyDynamicTableName(String statementId, BoundSql boundSql) {
+        if (InterceptorIgnoreHelper.willIgnoreDynamicTableName(statementId)) {
             return;
         }
-        boundSql.setAdditionalParameter(DYNAMIC_TABLE_NAME_ALREADY_PARSED, true);
         PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
         mpBs.sql(this.changeTable(mpBs.sql()));
+        boundSql.setAdditionalParameter(DYNAMIC_TABLE_NAME_ALREADY_PARSED, true);
     }
 
     @Override

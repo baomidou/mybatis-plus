@@ -20,6 +20,8 @@ import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -43,8 +45,9 @@ class ShardingInnerInterceptorTest {
         ShardingContext.clear();
     }
 
-    @Test
-    void beforeQueryPassesStatementAndParameterToTheProcessor() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void queryPassesStatementAndParameterToTheProcessor(boolean cursor) throws Exception {
         Executor executor = mock(Executor.class);
         MappedStatement mappedStatement = statement("query", SqlCommandType.SELECT);
         AtomicReference<MappedStatement> capturedStatement = new AtomicReference<>();
@@ -58,8 +61,12 @@ class ShardingInnerInterceptorTest {
         };
         ShardingContext.set("orders#reader");
 
-        new ShardingInnerInterceptor(processor)
-                .beforeQuery(executor, mappedStatement, "parameter", RowBounds.DEFAULT, null, BOUND_SQL);
+        ShardingInnerInterceptor interceptor = new ShardingInnerInterceptor(processor);
+        if (cursor) {
+            interceptor.beforeQueryCursor(executor, mappedStatement, "parameter", RowBounds.DEFAULT, BOUND_SQL);
+        } else {
+            interceptor.beforeQuery(executor, mappedStatement, "parameter", RowBounds.DEFAULT, null, BOUND_SQL);
+        }
 
         assertThat(capturedStatement).hasValue(mappedStatement);
         assertThat(capturedParameter).hasValue("parameter");

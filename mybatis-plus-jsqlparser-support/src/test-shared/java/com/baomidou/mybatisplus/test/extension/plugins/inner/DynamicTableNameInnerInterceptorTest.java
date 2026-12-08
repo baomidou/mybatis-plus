@@ -1,8 +1,20 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameJsqlParserInnerInterceptor;
+import org.apache.ibatis.builder.StaticSqlSource;
+import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.ParameterMapping;
+import org.apache.ibatis.mapping.SqlCommandType;
+import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,6 +26,26 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("unit")
 class DynamicTableNameInnerInterceptorTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rewritesCursorSqlBeforeStatementPreparation(boolean useJsqlParser) {
+        DynamicTableNameInnerInterceptor interceptor = useJsqlParser
+                ? new DynamicTableNameJsqlParserInnerInterceptor((sql, table) -> table + "_r")
+                : new DynamicTableNameInnerInterceptor((sql, table) -> table + "_r");
+        Configuration configuration = new Configuration();
+        ParameterMapping mapping = new ParameterMapping.Builder(configuration, "id", Integer.class).build();
+        StaticSqlSource sqlSource = new StaticSqlSource(configuration, "SELECT id FROM t_user WHERE id = ?",
+                Collections.singletonList(mapping));
+        MappedStatement statement = new MappedStatement.Builder(configuration, "test.cursor", sqlSource,
+                SqlCommandType.SELECT).build();
+        BoundSql sql = statement.getBoundSql(1);
+
+        interceptor.beforeQueryCursor(null, statement, 1, RowBounds.DEFAULT, sql);
+
+        assertThat(sql.getSql()).isEqualTo("SELECT id FROM t_user_r WHERE id = ?");
+        assertThat(sql.getParameterMappings()).containsExactly(mapping);
+    }
 
     /**
      * 测试 SQL 中的动态表名替换
