@@ -120,6 +120,18 @@ public final class TableNameParser {
                     index = skipQuoted(sql, index);
                     continue;
                 }
+                int alternativeQuotedEnd = skipAlternativeQuoted(sql, index);
+                if (alternativeQuotedEnd > index) {
+                    index = alternativeQuotedEnd;
+                    continue;
+                }
+                if (tokenChar == '$') {
+                    int dollarQuotedEnd = skipDollarQuoted(sql, index);
+                    if (dollarQuotedEnd > index) {
+                        index = dollarQuotedEnd;
+                        continue;
+                    }
+                }
                 index++;
             }
             tokens.add(new SqlToken(start, index, sql.substring(start, index)));
@@ -157,6 +169,134 @@ public final class TableNameParser {
             index++;
         }
         return index;
+    }
+
+    /**
+     * 跳过 PostgreSQL 的美元引用字符串（{@code $$...$$}、{@code $tag$...$tag$}），返回它之后的位置。
+     * <p>
+     * 分词不认识美元引用时，字符串里的 {@code from} / {@code join} 会被当成 SQL 关键字， 把字符串内容当成表名上报，动态表名改写会因此改坏字符串字面量。
+     * {@code v$session}（{@code $} 在标识符内部）、{@code $1}（位置参数）与没有闭合的 {@code $} 都返回 {@code -1}， 保持原来的分词行为。
+     *
+     * @param sql SQL
+     * @param start 起始位置，指向 {@code $}
+     * @return 字符串之后的位置，不是美元引用时返回 {@code -1}
+     */
+    private static int skipDollarQuoted(String sql, int start) {
+        if (start > 0 && isIdentifierPart(sql.charAt(start - 1))) {
+            return -1;
+        }
+        if (followsDelimiterCommand(sql, start)) {
+            // MySQL 客户端脚本用 DELIMITER $$ 切换语句分隔符，其后的 $$ 不是字符串起点
+            return -1;
+        }
+        int delimiterEnd = findDollarDelimiterEnd(sql, start);
+        if (delimiterEnd < 0) {
+            return -1;
+        }
+        String delimiter = sql.substring(start, delimiterEnd + 1);
+        int end = sql.indexOf(delimiter, delimiterEnd + 1);
+        return end < 0 ? -1 : end + delimiter.length();
+    }
+
+    /**
+     * @param sql SQL
+     * @param start 起始位置，指向 {@code $}
+     * @return 前面紧邻的关键字是不是 {@code DELIMITER}
+     */
+    private static boolean followsDelimiterCommand(String sql, int start) {
+        int index = start - 1;
+        while (index >= 0 && Character.isWhitespace(sql.charAt(index))) {
+            index--;
+        }
+        int end = index + 1;
+        while (index >= 0 && (Character.isLetterOrDigit(sql.charAt(index)) || sql.charAt(index) == '_')) {
+            index--;
+        }
+        return end > index + 1 && "delimiter".equalsIgnoreCase(sql.substring(index + 1, end));
+    }
+
+    /**
+     * @param sql SQL
+     * @param start 起始位置，指向 {@code $}
+     * @return 美元引用分隔符（{@code $$} 或 {@code $tag$}）最后一个字符的位置，不是分隔符时返回 {@code -1}
+     */
+    private static int findDollarDelimiterEnd(String sql, int start) {
+        int index = start + 1;
+        if (index >= sql.length()) {
+            return -1;
+        }
+        if (sql.charAt(index) == '$') {
+            return index;
+        }
+        if (!Character.isLetter(sql.charAt(index)) && sql.charAt(index) != '_') {
+            return -1;
+        }
+        for (index++; index < sql.length(); index++) {
+            char current = sql.charAt(index);
+            if (current == '$') {
+                return index;
+            }
+            if (!Character.isLetterOrDigit(current) && current != '_') {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 跳过 Oracle 的替代引号字符串（{@code q'[...]'}、{@code nq'{...}'} 等），返回它之后的位置。
+     * <p>
+     * 替代引号里的单引号不必转义（{@code q'[it's a table]'}），按普通单引号处理会在内侧引号处提前结束， 字符串剩下的部分会被继续分词，其中的 {@code from} / {@code join}
+     * 会把内容当成表名上报。
+     *
+     * @param sql SQL
+     * @param start 起始位置
+     * @return 字符串之后的位置，不是替代引号时返回 {@code -1}
+     */
+    private static int skipAlternativeQuoted(String sql, int start) {
+        if (start > 0 && isIdentifierPart(sql.charAt(start - 1))) {
+            return -1;
+        }
+        char first = sql.charAt(start);
+        int quoteIndex;
+        if ((first == 'q' || first == 'Q') && start + 1 < sql.length() && sql.charAt(start + 1) == '\'') {
+            quoteIndex = start + 1;
+        } else if ((first == 'n' || first == 'N') && start + 2 < sql.length()
+                && (sql.charAt(start + 1) == 'q' || sql.charAt(start + 1) == 'Q') && sql.charAt(start + 2) == '\'') {
+            quoteIndex = start + 2;
+        } else {
+            return -1;
+        }
+        if (quoteIndex + 1 >= sql.length()) {
+            return -1;
+        }
+        char closing;
+        switch (sql.charAt(quoteIndex + 1)) {
+            case '[' :
+                closing = ']';
+                break;
+            case '{' :
+                closing = '}';
+                break;
+            case '(' :
+                closing = ')';
+                break;
+            case '<' :
+                closing = '>';
+                break;
+            default :
+                closing = sql.charAt(quoteIndex + 1);
+        }
+        for (int index = quoteIndex + 2; index + 1 < sql.length(); index++) {
+            if (sql.charAt(index) == closing && sql.charAt(index + 1) == '\'') {
+                return index + 2;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isIdentifierPart(char value) {
+        return Character.isLetterOrDigit(value) || value == '_' || value == '$';
     }
 
     private final List<SqlToken> tokens;

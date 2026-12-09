@@ -118,5 +118,15 @@ class DynamicTableNameInnerInterceptorTest {
         origin = "SELECT * FROM table1, json_each(table1.tags) AS j, table2";
         assertThat(interceptor.changeTable(origin))
                 .isEqualTo("SELECT * FROM table1_r, json_each(table1.tags) AS j, table2_r");
+
+        // 美元引用字符串里的表名关键字不能被改写
+        origin = "INSERT INTO t_order (remark) VALUES ($$he said: from t_user where id = 1$$)";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("INSERT INTO t_order_r (remark) VALUES ($$he said: from t_user where id = 1$$)");
+
+        // Oracle 替代引号字符串里的表名关键字不能被改写
+        origin = "INSERT INTO t_order (remark) VALUES (q'[he said: it's from t_user]')";
+        assertThat(interceptor.changeTable(origin))
+                .isEqualTo("INSERT INTO t_order_r (remark) VALUES (q'[he said: it's from t_user]')");
     }
 }

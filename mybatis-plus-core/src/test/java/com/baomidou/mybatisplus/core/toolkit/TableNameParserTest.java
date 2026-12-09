@@ -424,6 +424,50 @@ public class TableNameParserTest {
     }
 
     @Test
+    void shouldIgnoreTableKeywordsInDollarQuotedString() {
+        String sql = "INSERT INTO t_order (remark) VALUES ($$he said: from t_user where id = 1$$)";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+
+        sql = "UPDATE t_order SET remark = $tag$ from t_user $tag$ WHERE id = 1";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+
+        sql = "INSERT INTO t_order (remark) VALUES ($$from fake1$$), ($$from fake2$$)";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+    }
+
+    @Test
+    void shouldIgnoreTableKeywordsInAlternativeQuotedString() {
+        String sql = "INSERT INTO t_order (remark) VALUES (q'[he said: it's from t_user]')";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+
+        sql = "INSERT INTO t_order (remark) VALUES (nq'{he said: it's from t_user}')";
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("t_order"));
+    }
+
+    @Test
+    void shouldKeepDollarSignInIdentifierAndPositionalParameter() {
+        assertThat(new TableNameParser("SELECT * FROM t_order WHERE a = $1 AND b = $2").tables())
+                .isEqualTo(asSet("t_order"));
+        assertThat(new TableNameParser("SELECT * FROM v$session").tables()).isEqualTo(asSet("v$session"));
+        assertThat(new TableNameParser("SELECT * FROM t$order WHERE a = 1").tables()).isEqualTo(asSet("t$order"));
+    }
+
+    @Test
+    void shouldParseTablesInMysqlDelimiterBlock() {
+        // MySQL 脚本里 DELIMITER $$ 只是语句分隔符，过程体仍要按 SQL 解析
+        String sql = """
+                DELIMITER $$
+                CREATE PROCEDURE raise_salary()
+                BEGIN
+                    SELECT employee_id FROM employees WHERE salary < 50000;
+                END
+                $$
+                DELIMITER ;
+                """;
+        assertThat(new TableNameParser(sql).tables()).isEqualTo(asSet("employees"));
+    }
+
+    @Test
     void shouldParseTableFromCreateTableIfNotExists() {
         var sql = """
                 CREATE TABLE IF NOT EXISTS `user_info` (
