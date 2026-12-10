@@ -19,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("unit")
 class UpdateWrapperTest extends WrapperTestSupport {
 
+    private static final String UNSAFE_COLUMN = "age;";
+
     @Test
     void sqlInjectionCheckReachesNestedConditions() {
         java.util.List<UpdateWrapper<Object>> wrappers = java.util.Arrays.asList(
@@ -45,6 +47,49 @@ class UpdateWrapperTest extends WrapperTestSupport {
                 .nested(false, n -> n.eq("id = 1 or name", "x")).nested(n -> n.eq("name", "id = 1 or name"));
         assertThat(wrapper.getSqlSegment()).isEqualTo("((name = #{ew.paramNameValuePairs.MPGENVAL1}))");
         assertThat(wrapper.getParamNameValuePairs()).containsEntry("MPGENVAL1", "id = 1 or name");
+    }
+
+    @Test
+    void setRejectsUnsafeColumnWhenChecked() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().checkSqlInjection();
+        assertThatThrownBy(() -> wrapper.set(UNSAFE_COLUMN, 1)).isInstanceOf(MybatisPlusException.class);
+    }
+
+    @Test
+    void setIncrByRejectsUnsafeColumnWhenChecked() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().checkSqlInjection();
+        assertThatThrownBy(() -> wrapper.setIncrBy(UNSAFE_COLUMN, 1)).isInstanceOf(MybatisPlusException.class);
+    }
+
+    @Test
+    void setDecrByRejectsUnsafeColumnWhenChecked() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().checkSqlInjection();
+        assertThatThrownBy(() -> wrapper.setDecrBy(UNSAFE_COLUMN, 1)).isInstanceOf(MybatisPlusException.class);
+    }
+
+    @Test
+    void skippedAssignmentsBypassColumnChecks() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().checkSqlInjection().set(false, UNSAFE_COLUMN, 1)
+                .setIncrBy(false, UNSAFE_COLUMN, 1).setDecrBy(false, UNSAFE_COLUMN, 1);
+        assertThat(wrapper.getSqlSet()).isNull();
+        assertThat(wrapper.getParamNameValuePairs()).isEmpty();
+    }
+
+    @Test
+    void uncheckedAssignmentsPreserveColumnText() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().set(UNSAFE_COLUMN, 1).setIncrBy(UNSAFE_COLUMN, 2)
+                .setDecrBy(UNSAFE_COLUMN, 3);
+        assertThat(wrapper.getSqlSet())
+                .isEqualTo("age;=#{ew.paramNameValuePairs.MPGENVAL1},age;=age; + 2,age;=age; - 3");
+    }
+
+    @Test
+    void checkedAssignmentsAcceptValidColumns() {
+        UpdateWrapper<Object> wrapper = new UpdateWrapper<>().checkSqlInjection().set("name", "Ada")
+                .setIncrBy("`order`", 2).setDecrBy("t.age", 3);
+        assertThat(wrapper.getSqlSet())
+                .isEqualTo("name=#{ew.paramNameValuePairs.MPGENVAL1},`order`=`order` + 2,t.age=t.age - 3");
+        assertThat(wrapper.getParamNameValuePairs()).containsEntry("MPGENVAL1", "Ada");
     }
 
     @Test
