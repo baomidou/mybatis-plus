@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.core.toolkit.*;
 import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
 import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.DialectFactory;
 import com.baomidou.mybatisplus.extension.plugins.pagination.DialectModel;
 import com.baomidou.mybatisplus.extension.plugins.pagination.dialects.IDialect;
@@ -43,6 +44,7 @@ import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.mapping.ResultMap;
+import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
@@ -124,6 +126,12 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
         MappedStatement countMs = buildCountMappedStatement(ms, page.countId());
         if (countMs != null) {
             countSql = countMs.getBoundSql(parameter);
+            // 自定义 COUNT 有独立的 BoundSql，计算缓存键前需按顺序改写，并沿用主查询的分片。
+            for (InnerInterceptor inner : precedingInterceptors(countMs.getConfiguration())) {
+                if (!(inner instanceof PaginationInnerInterceptor) && !(inner instanceof ShardingInnerInterceptor)) {
+                    inner.beforeQuery(executor, countMs, parameter, rowBounds, resultHandler, countSql);
+                }
+            }
         } else {
             countMs = buildAutoCountMappedStatement(ms);
             String countSqlStr = autoCountSql(page, boundSql.getSql());
@@ -145,6 +153,21 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
         page.setTotal(total);
         handlerLimit(page, page.maxLimit() != null ? page.maxLimit() : maxLimit);
         return continuePage(page);
+    }
+
+    private List<InnerInterceptor> precedingInterceptors(Configuration configuration) {
+        for (Interceptor plugin : configuration.getInterceptors()) {
+            if (!(plugin instanceof MybatisPlusInterceptor)) {
+                continue;
+            }
+            List<InnerInterceptor> chain = ((MybatisPlusInterceptor) plugin).getInterceptors();
+            for (int i = 0; i < chain.size(); i++) {
+                if (chain.get(i) == this) {
+                    return chain.subList(0, i);
+                }
+            }
+        }
+        return Collections.emptyList();
     }
 
     @Override
