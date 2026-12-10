@@ -201,6 +201,9 @@ public class Db {
      * @param batchSize 更新批次数量
      */
     public static <T> boolean updateBatchById(Collection<T> entityList, int batchSize) {
+        if (CollectionUtils.isEmpty(entityList)) {
+            return false;
+        }
         Class<T> entityClass = getEntityClass(entityList);
         List<BatchResult> batchResults = SqlHelper
                 .execute(entityClass, baseMapper -> baseMapper.updateById(entityList, batchSize));
