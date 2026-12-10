@@ -84,6 +84,7 @@ public class DynamicTableNameInnerInterceptor implements InnerInterceptor {
 
     private void applyDynamicTableName(String statementId, BoundSql boundSql) {
         if (InterceptorIgnoreHelper.willIgnoreDynamicTableName(statementId)) {
+            boundSql.setAdditionalParameter(DYNAMIC_TABLE_NAME_ALREADY_PARSED, false);
             return;
         }
         PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
