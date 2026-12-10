@@ -101,8 +101,9 @@ public class UpdateWrapper<T> extends AbstractWrapper<T, String, UpdateWrapper<T
     @Override
     public UpdateWrapper<T> set(boolean condition, String column, Object val, String mapping) {
         return maybeDo(condition, () -> {
+            String targetColumn = columnToString(column);
             String sql = formatParam(mapping, val);
-            sqlSet.add(column + Constants.EQUALS + sql);
+            sqlSet.add(targetColumn + Constants.EQUALS + sql);
         });
     }
 
@@ -115,12 +116,12 @@ public class UpdateWrapper<T> extends AbstractWrapper<T, String, UpdateWrapper<T
 
     @Override
     public UpdateWrapper<T> setIncrBy(boolean condition, String column, Number val) {
-        return maybeDo(condition, () -> sqlSet.add(SqlUtils.selfOperation(column, true, val)));
+        return maybeDo(condition, () -> sqlSet.add(SqlUtils.selfOperation(columnToString(column), true, val)));
     }
 
     @Override
     public UpdateWrapper<T> setDecrBy(boolean condition, String column, Number val) {
-        return maybeDo(condition, () -> sqlSet.add(SqlUtils.selfOperation(column, false, val)));
+        return maybeDo(condition, () -> sqlSet.add(SqlUtils.selfOperation(columnToString(column), false, val)));
     }
 
     /**
