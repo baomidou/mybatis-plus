@@ -111,10 +111,7 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
             return;
         }
         if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
-            // 参照 com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor.processSelect 做的修改
-            final String whereSegment = (String) obj;
-            processSelectBody(select, whereSegment);
-            JsqlParserAdapter.processWithItems(select, withItem -> processSelectBody(withItem, whereSegment));
+            processSelectBody(select, (String) obj);
         } else {
             // Keep the legacy handler's per-query contract and setWhere extension hook.
             processLegacySelect(select, (String) obj);

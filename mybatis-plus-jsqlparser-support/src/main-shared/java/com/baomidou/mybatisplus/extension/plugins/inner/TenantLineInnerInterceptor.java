@@ -101,9 +101,7 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
 
     @Override
     protected void processSelect(Select select, int index, String sql, Object obj) {
-        final String whereSegment = (String) obj;
-        processSelectBody(select, whereSegment);
-        JsqlParserAdapter.processWithItems(select, withItem -> processSelectBody(withItem, whereSegment));
+        processSelectBody(select, (String) obj);
     }
 
     @Override

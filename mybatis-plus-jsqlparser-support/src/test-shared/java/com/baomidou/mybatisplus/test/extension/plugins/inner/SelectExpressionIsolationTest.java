@@ -2,12 +2,14 @@ package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
+import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.BaseMultiTableInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+import com.baomidou.mybatisplus.test.extension.parser.JSqlParserRenderings;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
@@ -36,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Tag("integration")
 class SelectExpressionIsolationTest {
@@ -127,6 +130,44 @@ class SelectExpressionIsolationTest {
         String rewritten = interceptor
                 .parserSingle("SELECT id FROM zz_expression_anchor WHERE " + predicate, "projectionMapper");
         assertThat(rows(rewritten)).as(rewritten).isEmpty();
+    }
+
+    static Stream<Arguments> nestedWithQueries() {
+        String with = "WITH counted AS (SELECT COUNT(*) AS total, MIN(src.tenant_id) AS tenant_id "
+                + "FROM zz_expression_anchor src) ";
+        String count = with + "SELECT total FROM counted";
+        return Stream
+                .of(
+                        "SELECT total FROM (" + count + ") t",
+                        "SELECT id FROM zz_expression_anchor WHERE id IN (" + count + ")", "(" + count + ")",
+                        "WITH nested_count AS (" + with + "SELECT * FROM counted) SELECT total FROM nested_count",
+                        "(" + count + " UNION SELECT 1)")
+                .flatMap(sql -> Stream.of(Arguments.of(sql, false), Arguments.of(sql, true)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("nestedWithQueries")
+    void nestedWithCountsOnlyAllowedRows(String sql, boolean permission) throws Exception {
+        BaseMultiTableInnerInterceptor interceptor = permission ? permission() : tenant();
+        String rewritten = interceptor.parserSingle(sql, "projectionMapper");
+        assertThat(rewritten).containsOnlyOnce("src.tenant_id = 1");
+        // H2 2.4.240 只在子查询位置接受以 (WITH 开头的查询。
+        String executable = sql.startsWith("(") ? "SELECT * FROM " + rewritten + " t" : rewritten;
+        assertThat(rows(executable)).containsExactly(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void selectWithDataModifyingCteFiltersTheOuterQuery(boolean permission) {
+        BaseMultiTableInnerInterceptor interceptor = permission ? permission() : tenant();
+        String sql = "WITH changed AS (DELETE FROM accounts WHERE id = ? RETURNING id, tenant_id) "
+                + "SELECT c.id FROM changed c WHERE c.id > ?";
+        if (JSqlParserRenderings.SUPPORTS_DATA_MODIFYING_CTE) {
+            assertThat(interceptor.parserSingle(sql, "projectionMapper")).isEqualTo(sql + " AND c.tenant_id = 1");
+        } else {
+            assertThatThrownBy(() -> interceptor.parserSingle(sql, "projectionMapper"))
+                    .isInstanceOf(MybatisPlusException.class).hasMessageContaining("Failed to process");
+        }
     }
 
     @Test

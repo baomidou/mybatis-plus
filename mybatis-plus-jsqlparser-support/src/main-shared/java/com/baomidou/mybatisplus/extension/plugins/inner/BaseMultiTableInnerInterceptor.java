@@ -54,6 +54,9 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      */
     private ExpressionAppendMode expressionAppendMode = ExpressionAppendMode.LAST;
 
+    /**
+     * 先处理查询主体，再遍历当前查询的 WITH 列表中的 SELECT 定义。
+     */
     protected void processSelectBody(Select selectBody, final String whereSegment) {
         if (selectBody == null) {
             return;
@@ -70,6 +73,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
                 selectBodyList.forEach(body -> processSelectBody(body, whereSegment));
             }
         }
+        JsqlParserAdapter.processWithItems(selectBody, withItem -> processSelectBody(withItem, whereSegment));
     }
 
     /**
