@@ -70,7 +70,7 @@ class SqlRunnerTest {
 
     @Test
     void selectsByScalarWithJdbcType() {
-        assertThat(SqlRunner.db().selectList("select name from h2student where name = { 0,jdbcType=VARCHAR }", "Tom"))
+        assertThat(SqlRunner.db().selectList("select name from h2student where name = {0,jdbcType=VARCHAR}", "Tom"))
                 .containsExactly(Map.of("NAME", "Tom"));
     }
 
@@ -87,7 +87,9 @@ class SqlRunnerTest {
 
     @Test
     void selectsByArrayIndexWithJdbcType() {
-        assertThat(SqlRunner.db().selectList("select name from h2student where id = {1:BIGINT}", new long[]{1L, 2L}))
+        assertThat(
+                SqlRunner.db()
+                        .selectList("select name from h2student where id = {1,jdbcType=BIGINT}", new long[]{1L, 2L}))
                 .containsExactly(Map.of("NAME", "Jerry"));
     }
 
