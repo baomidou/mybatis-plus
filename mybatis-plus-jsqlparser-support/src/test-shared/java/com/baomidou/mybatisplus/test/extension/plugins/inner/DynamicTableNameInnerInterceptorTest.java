@@ -1,20 +1,31 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameJsqlParserInnerInterceptor;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.builder.StaticSqlSource;
+import org.apache.ibatis.cursor.Cursor;
+import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
 import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.RowBounds;
+import org.apache.ibatis.session.SqlSession;
+import org.apache.ibatis.session.SqlSessionFactoryBuilder;
+import org.apache.ibatis.transaction.jdbc.JdbcTransactionFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.sql.Statement;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,15 +35,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author miemie, hcl
  * @since 2020-07-16
  */
-@Tag("unit")
 class DynamicTableNameInnerInterceptorTest {
 
+    @Tag("unit")
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void rewritesCursorSqlBeforeStatementPreparation(boolean useJsqlParser) {
-        DynamicTableNameInnerInterceptor interceptor = useJsqlParser
-                ? new DynamicTableNameJsqlParserInnerInterceptor((sql, table) -> table + "_r")
-                : new DynamicTableNameInnerInterceptor((sql, table) -> table + "_r");
+        DynamicTableNameInnerInterceptor interceptor = rewritingInterceptor(useJsqlParser);
         Configuration configuration = new Configuration();
         ParameterMapping mapping = new ParameterMapping.Builder(configuration, "id", Integer.class).build();
         StaticSqlSource sqlSource = new StaticSqlSource(configuration, "SELECT id FROM t_user WHERE id = ?",
@@ -47,9 +56,47 @@ class DynamicTableNameInnerInterceptorTest {
         assertThat(sql.getParameterMappings()).containsExactly(mapping);
     }
 
+    @Tag("integration")
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rewritesParameterlessCursorTableOnlyOnce(boolean useJsqlParser) throws Exception {
+        DynamicTableNameInnerInterceptor interceptor = rewritingInterceptor(useJsqlParser);
+        AtomicInteger hookCalls = new AtomicInteger();
+        interceptor.setHook(hookCalls::incrementAndGet);
+        MybatisPlusInterceptor plugins = new MybatisPlusInterceptor();
+        plugins.addInnerInterceptor(interceptor);
+        UnpooledDataSource dataSource = new UnpooledDataSource("org.h2.Driver", "jdbc:h2:mem:", "sa", "");
+        Configuration configuration = new Configuration(
+                new Environment("cursor", new JdbcTransactionFactory(), dataSource));
+        configuration.addInterceptor(plugins);
+        configuration.addMapper(DynamicCursorMapper.class);
+
+        try (SqlSession session = new SqlSessionFactoryBuilder().build(configuration).openSession(ExecutorType.REUSE);
+                Statement ddl = session.getConnection().createStatement()) {
+            ddl.execute("CREATE TABLE zz_cursor_t_user_r AS SELECT 1 AS id");
+            try (Cursor<Integer> cursor = session.getMapper(DynamicCursorMapper.class).selectIds()) {
+                assertThat(cursor).containsExactly(1);
+            }
+            assertThat(hookCalls).hasValue(1);
+        }
+    }
+
+    private static DynamicTableNameInnerInterceptor rewritingInterceptor(boolean useJsqlParser) {
+        return useJsqlParser
+                ? new DynamicTableNameJsqlParserInnerInterceptor((sql, table) -> table + "_r")
+                : new DynamicTableNameInnerInterceptor((sql, table) -> table + "_r");
+    }
+
+    interface DynamicCursorMapper {
+
+        @Select("SELECT id FROM zz_cursor_t_user ORDER BY id")
+        Cursor<Integer> selectIds();
+    }
+
     /**
      * 测试 SQL 中的动态表名替换
      */
+    @Tag("unit")
     @Test
     @SuppressWarnings({"SqlDialectInspection", "SqlNoDataSourceInspection"})
     void doIt() {
@@ -87,6 +134,7 @@ class DynamicTableNameInnerInterceptorTest {
      * outer table, and a comma inside a quoted alias must not split the alias — the rewritten SQL must keep both tables
      * and leave the alias intact.
      */
+    @Tag("unit")
     @Test
     void shouldRewriteTablesWithStringLiteralParenAndQuotedAlias() {
         DynamicTableNameInnerInterceptor interceptor = new DynamicTableNameInnerInterceptor();
@@ -103,6 +151,7 @@ class DynamicTableNameInnerInterceptorTest {
         assertThat(interceptor.changeTable(origin)).isEqualTo("SELECT * FROM t_user_r (NOLOCK)");
     }
 
+    @Tag("unit")
     @Test
     @SuppressWarnings({"SqlDialectInspection", "SqlNoDataSourceInspection"})
     void shouldRewriteTablesWithoutRewritingHintsOrTableValuedFunctions() {

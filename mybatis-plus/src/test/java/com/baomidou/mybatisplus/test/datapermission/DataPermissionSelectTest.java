@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,7 +60,8 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
             @Override
             public void beforeQueryCursor(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
                     BoundSql boundSql) {
-                assertThat(ms.getId()).endsWith(expectPermission ? ".cursor" : ".ignoredCursor");
+                String restrictedCursor = parameter == null ? ".cursorWithoutParameters" : ".cursor";
+                assertThat(ms.getId()).endsWith(expectPermission ? restrictedCursor : ".ignoredCursor");
                 assertThat(rowBounds).isSameAs(RowBounds.DEFAULT);
                 cursorCalls++;
             }
@@ -93,6 +95,16 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
     void cursorFiltersDepartments() throws IOException {
         try (SqlSession session = sqlSession(null);
                 Cursor<Integer> cursor = session.getMapper(mapper).cursor(List.of(1, 2, 3))) {
+            assertThat(cursorCalls).isOne();
+            assertThat(cursor).containsExactly(1, 3);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ExecutorType.class)
+    void parameterlessCursorFiltersDepartmentsOnce(ExecutorType executorType) throws IOException {
+        try (SqlSession session = sqlSession(executorType);
+                Cursor<Integer> cursor = session.getMapper(mapper).cursorWithoutParameters()) {
             assertThat(cursorCalls).isOne();
             assertThat(cursor).containsExactly(1, 3);
         }
@@ -182,6 +194,9 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
 
         @Select(SELECT_CURSOR_IDS)
         Cursor<Integer> cursor(@Param("ids") List<Integer> ids);
+
+        @Select(SELECT_IDS)
+        Cursor<Integer> cursorWithoutParameters();
 
         @InterceptorIgnore(dataPermission = "true")
         @Select(SELECT_CURSOR_IDS)

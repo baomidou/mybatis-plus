@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.plugins.IgnoreStrategy;
 import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -18,6 +19,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cache.Cache;
 import org.apache.ibatis.cursor.Cursor;
+import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.ExecutorType;
 import org.junit.jupiter.api.Tag;
@@ -27,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.Serializable;
+import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -40,6 +43,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
+
+    private String lastPreparedSql;
 
     @Test
     void shouldIsolateTenantsAndSupportIgnore() {
@@ -202,6 +207,13 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(() -> new LongValue(1)));
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.H2));
+        interceptor.addInnerInterceptor(new InnerInterceptor() {
+
+            @Override
+            public void beforePrepare(StatementHandler sh, Connection connection, Integer transactionTimeout) {
+                lastPreparedSql = sh.getBoundSql().getSql();
+            }
+        });
         return Collections.singletonList(interceptor);
     }
 
@@ -232,6 +244,16 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
             mapper.insert(new Entity().setId(20L));
             assertThat(mapper.pairedIds()).containsExactlyInAnyOrder(10L, 20L);
         });
+    }
+
+    @Test
+    void parameterlessCursorAddsTenantConditionOnce() throws IOException {
+        doTestAutoCommit(mapper -> assertThat(mapper.insert(new Entity().setId(1L))).isOne());
+        try (var session = sqlSession(ExecutorType.SIMPLE);
+                Cursor<Long> cursor = session.getMapper(mapper).tenantCursorWithoutParameters()) {
+            assertThat(cursor).containsExactly(1L);
+            assertThat(lastPreparedSql).containsOnlyOnce("tenant_id = 1");
+        }
     }
 
     @ParameterizedTest
@@ -269,6 +291,9 @@ public class TenantTest extends DbTestSupport<TenantTest.EntityMapper> {
 
         @Select(SELECT_CURSOR_IDS)
         Cursor<Long> tenantCursor(@Param("minId") long minId);
+
+        @Select("SELECT id FROM entity ORDER BY id")
+        Cursor<Long> tenantCursorWithoutParameters();
 
         @InterceptorIgnore(tenantLine = "true")
         @Select(SELECT_CURSOR_IDS)

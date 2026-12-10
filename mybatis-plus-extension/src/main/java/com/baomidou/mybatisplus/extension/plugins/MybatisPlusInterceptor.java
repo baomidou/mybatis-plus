@@ -27,6 +27,7 @@ import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.SqlCommandType;
+import org.apache.ibatis.mapping.SqlSource;
 import org.apache.ibatis.plugin.*;
 import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
@@ -69,7 +70,7 @@ public class MybatisPlusInterceptor implements Interceptor {
                     interceptor.beforeQueryCursor(executor, ms, parameter, rowBounds, boundSql);
                 }
                 // queryCursor 会重新从 MappedStatement 获取 BoundSql，副本只用于本次调用。
-                args[0] = PluginUtils.copyMappedStatement(ms, ignored -> boundSql);
+                args[0] = PluginUtils.copyMappedStatement(ms, new CursorBoundSqlSource(boundSql));
                 return invocation.proceed();
             }
             if (!isUpdate && ms.getSqlCommandType() == SqlCommandType.SELECT) {
@@ -101,6 +102,11 @@ public class MybatisPlusInterceptor implements Interceptor {
         } else {
             // StatementHandler
             final StatementHandler sh = (StatementHandler) target;
+            PluginUtils.MPStatementHandler mpSh = PluginUtils.mpStatementHandler(sh);
+            SqlSource sqlSource = mpSh.mappedStatement().getSqlSource();
+            if (sqlSource instanceof CursorBoundSqlSource) {
+                ((CursorBoundSqlSource) sqlSource).restoreAdditionalParameters(mpSh.boundSql());
+            }
             // 目前只有StatementHandler.getBoundSql方法args才为null
             if (null == args) {
                 for (InnerInterceptor innerInterceptor : interceptors) {
@@ -115,6 +121,29 @@ public class MybatisPlusInterceptor implements Interceptor {
             }
         }
         return invocation.proceed();
+    }
+
+    private static final class CursorBoundSqlSource implements SqlSource {
+
+        private BoundSql boundSql;
+
+        private CursorBoundSqlSource(BoundSql boundSql) {
+            this.boundSql = boundSql;
+        }
+
+        @Override
+        public BoundSql getBoundSql(Object parameterObject) {
+            return boundSql;
+        }
+
+        private void restoreAdditionalParameters(BoundSql current) {
+            // 参数映射为空时，MyBatis 会按 parameterMap 重建 BoundSql。
+            if (current != boundSql) {
+                PluginUtils.setAdditionalParameter(current, boundSql.getAdditionalParameters());
+                // REUSE 先 getBoundSql 再 prepare，同一个实例只恢复一次。
+                boundSql = current;
+            }
+        }
     }
 
     @Override
