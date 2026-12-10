@@ -1,7 +1,10 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
+import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
+import com.baomidou.mybatisplus.extension.parser.cache.JdkSerialCaffeineJsqlParseCache;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameJsqlParserInnerInterceptor;
 import com.baomidou.mybatisplus.extension.toolkit.SqlParserUtils;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Tag;
@@ -116,6 +119,25 @@ class DynamicTableNameJsqlParserInnerInterceptorTest {
     public void shouldReplaceSingleTableName() {
         var sql = "SELECT name, age FROM table1 group by xyx";
         assertThat(interceptor.changeTable(sql)).isEqualTo("SELECT name, age FROM table1_r GROUP BY xyx");
+    }
+
+    @Test
+    void shouldReplaceTableNameOnParseCacheHit() {
+        var sql = "SELECT t.* FROM user t WHERE t.id = ?";
+        var expected = "SELECT t.* FROM user_01 t WHERE t.id = ?";
+        var interceptor = new DynamicTableNameJsqlParserInnerInterceptor((s, tableName) -> tableName + "_01");
+        var cache = Caffeine.newBuilder().recordStats().<String, byte[]>build();
+        try {
+            JsqlParserGlobal.setJsqlParseCache(new JdkSerialCaffeineJsqlParseCache(cache));
+            assertThat(interceptor.changeTable(sql)).isEqualTo(expected);
+            assertThat(interceptor.changeTable(sql)).isEqualTo(expected);
+
+            interceptor.setTableNameHandler((s, tableName) -> tableName + "_02");
+            assertThat(interceptor.changeTable(sql)).isEqualTo("SELECT t.* FROM user_02 t WHERE t.id = ?");
+            assertThat(cache.stats().hitCount()).isEqualTo(2);
+        } finally {
+            JsqlParserGlobal.setJsqlParseCache(null);
+        }
     }
 
     @Test

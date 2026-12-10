@@ -15,6 +15,7 @@
  */
 package com.baomidou.mybatisplus.extension;
 
+import com.baomidou.mybatisplus.core.toolkit.StringPool;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.plugins.handler.TableNameHandler;
 import net.sf.jsqlparser.schema.Table;
@@ -51,8 +52,8 @@ public class DynamicTableNameHandler extends DynamicTableNameVisitor {
     @Override
     protected String extractTableName(Table table) {
         String originalTableName = table.getName();
-        if (table.getASTNode() == null) {
-            return originalTableName;
+        if (StringUtils.isBlank(originalTableName)) {
+            return originalTableName == null ? StringPool.EMPTY : originalTableName;
         }
         if (set.add(table)) {
             String tableName = tableNameHandler.dynamicTableName(originSql, originalTableName);
