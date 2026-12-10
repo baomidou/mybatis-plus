@@ -9,6 +9,8 @@
         <setting id="org.eclipse.jdt.core.formatter.indentation.size" value="4"/>
         <setting id="org.eclipse.jdt.core.formatter.continuation_indentation" value="2"/>
         <setting id="org.eclipse.jdt.core.formatter.continuation_indentation_for_array_initializer" value="2"/>
+        <!-- 3 = INDENT_PRESERVE. -->
+        <setting id="org.eclipse.jdt.core.formatter.text_block_indentation" value="3"/>
 
         <!-- 49 = WRAP_ONE_PER_LINE, INDENT_DEFAULT, forceSplit=true. -->
         <setting id="org.eclipse.jdt.core.formatter.alignment_for_enum_constants" value="49"/>

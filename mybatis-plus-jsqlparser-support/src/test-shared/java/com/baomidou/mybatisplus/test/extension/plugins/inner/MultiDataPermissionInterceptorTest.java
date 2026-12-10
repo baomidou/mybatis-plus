@@ -86,6 +86,23 @@ public class MultiDataPermissionInterceptorTest {
     }
 
     @Test
+    void parenthesizedUnionWithTableAliases() {
+        DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
+                (MultiDataPermissionHandler) (table, where, id) -> {
+                    try {
+                        return CCJSqlParserUtil.parseCondExpression(table.getAlias().getName() + ".companyId = 1");
+                    } catch (JSQLParserException e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+        assertThat(
+                interceptor.parserSingle("(SELECT r.id FROM sys_role r) UNION ALL (SELECT s.id FROM sys_role s)", null))
+                .isEqualTo("""
+                (SELECT r.id FROM sys_role r WHERE r.companyId = 1) UNION ALL (SELECT s.id FROM sys_role s \
+                WHERE s.companyId = 1)""");
+    }
+
+    @Test
     void test1() {
         assertSql(
                 TEST_1, "select * from sys_user",

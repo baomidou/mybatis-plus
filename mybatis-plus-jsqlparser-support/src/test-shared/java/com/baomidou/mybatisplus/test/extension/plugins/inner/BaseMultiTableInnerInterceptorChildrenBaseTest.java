@@ -26,7 +26,11 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
     }
 
     protected void addSql2(String sql, String expected) {
-        sqlCases2.add(new SqlCase2(sql, expected));
+        addSql2(sql, expected, null);
+    }
+
+    protected void addSql2(String sql, String expected, Object context) {
+        sqlCases2.add(new SqlCase2(sql, expected, context));
     }
 
     protected void addSql2IfSupportsDataModifyingCte(String sql, String expected) {
@@ -44,7 +48,8 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
         BaseMultiTableInnerInterceptor interceptor = getInterceptor();
         interceptor.setExpressionAppendMode(appendMode);
         sqlCases2.forEach(
-                sqlCase -> assertThat(interceptor.parserSingle(sqlCase.sql(), null)).isEqualTo(sqlCase.expected()));
+                sqlCase -> assertThat(interceptor.parserSingle(sqlCase.sql(), sqlCase.context()))
+                        .isEqualTo(sqlCase.expected()));
         dataModifyingCteCases.forEach(conditionalCase -> {
             SqlCase3 sqlCase = conditionalCase.sqlCase();
             if (JSqlParserRenderings.SUPPORTS_DATA_MODIFYING_CTE) {
@@ -74,6 +79,6 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
     protected record IfSupportsDataModifyingCte(SqlCase3 sqlCase) {
     }
 
-    private record SqlCase2(String sql, String expected) {
+    private record SqlCase2(String sql, String expected, Object context) {
     }
 }
