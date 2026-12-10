@@ -64,7 +64,7 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
     private static final String ARG0 = "arg0";
 
     /**
-     * 获取执行语句。有绑定参数时转换占位符，无绑定参数时保留 SQL 中的花括号。
+     * 获取执行语句。有绑定参数时转换占位符并保留 MyBatis 参数选项（例如 {@code {0,jdbcType=VARCHAR}}），无绑定参数时保留 SQL 中的花括号。
      *
      * @param sql 原始sql
      * @param args 参数
@@ -77,16 +77,22 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
         }
         if (args.length == 1 && args[0] != null) {
             Object arg = args[0];
-            Class<?> clazz = arg.getClass();
+            boolean indexed = arg instanceof Collection || arg.getClass().isArray();
             return new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE, content -> {
-                if (INDEX_PATTERN.matcher(content).matches()) {
-                    if (arg instanceof Collection || clazz.isArray()) {
-                        return HASH_LEFT_BRACE + ARG0 + LEFT_SQ_BRACKET + content + RIGHT_SQ_BRACKET + RIGHT_BRACE;
-                    }
-                    return HASH_LEFT_BRACE + content + RIGHT_BRACE;
-                } else {
+                int optionsStart = 0;
+                while (optionsStart < content.length() && content.charAt(optionsStart) != ','
+                        && content.charAt(optionsStart) != ':') {
+                    optionsStart++;
+                }
+                String property = content.substring(0, optionsStart).trim();
+                if (!INDEX_PATTERN.matcher(property).matches()) {
                     return HASH_LEFT_BRACE + ARG0 + DOT + content + RIGHT_BRACE;
                 }
+                String options = content.substring(optionsStart);
+                if (indexed) {
+                    property = ARG0 + LEFT_SQ_BRACKET + property + RIGHT_SQ_BRACKET;
+                }
+                return HASH_LEFT_BRACE + property + options + RIGHT_BRACE;
             }).parse(sql);
         }
         return DEFAULT_TOKEN_PARSER.parse(sql);

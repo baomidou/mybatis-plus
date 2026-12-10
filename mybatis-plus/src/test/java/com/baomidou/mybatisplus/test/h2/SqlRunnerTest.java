@@ -68,6 +68,29 @@ class SqlRunnerTest {
         assertThat(runner.selectObj("select {0}", json)).isEqualTo(json);
     }
 
+    @Test
+    void selectsByScalarWithJdbcType() {
+        assertThat(SqlRunner.db().selectList("select name from h2student where name = { 0,jdbcType=VARCHAR }", "Tom"))
+                .containsExactly(Map.of("NAME", "Tom"));
+    }
+
+    @Test
+    void insertsNullListElementWithJdbcType() {
+        assertThat(
+                SqlRunner.db().insert(
+                        "insert into h2student(id,name) values({0,jdbcType=BIGINT},{1,jdbcType=VARCHAR})",
+                        Arrays.asList(102L, null)))
+                .isTrue();
+        assertThat(SqlRunner.db().selectCount("select count(*) from h2student where id = 102 and name is null"))
+                .isOne();
+    }
+
+    @Test
+    void selectsByArrayIndexWithJdbcType() {
+        assertThat(SqlRunner.db().selectList("select name from h2student where id = {1:BIGINT}", new long[]{1L, 2L}))
+                .containsExactly(Map.of("NAME", "Jerry"));
+    }
+
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM h2student");
