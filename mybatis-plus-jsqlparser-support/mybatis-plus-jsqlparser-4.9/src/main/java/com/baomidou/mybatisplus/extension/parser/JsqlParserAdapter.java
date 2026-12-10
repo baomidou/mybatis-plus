@@ -46,9 +46,7 @@ public final class JsqlParserAdapter {
     }
 
     public static void processWithItems(Select select, Consumer<Select> consumer) {
-        if (select.getWithItemsList() != null) {
-            select.getWithItemsList().forEach(withItem -> consumer.accept(withItem));
-        }
+        processWithItemsList(select.getWithItemsList(), consumer);
     }
 
     /**
