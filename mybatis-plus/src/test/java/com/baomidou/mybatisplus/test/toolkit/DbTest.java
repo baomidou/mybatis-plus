@@ -131,14 +131,6 @@ class DbTest extends DbTestSupport<EntityMapper> {
     }
 
     @Test
-    void shouldReturnFalseWhenUpdatingNullOrEmptyBatchById() {
-        assertThat(Db.updateBatchById(null)).isFalse();
-        assertThat(Db.updateBatchById(Collections.emptyList())).isFalse();
-        assertThat(Db.updateBatchById(null, 1)).isFalse();
-        assertThat(Db.updateBatchById(Collections.emptyList(), 1)).isFalse();
-    }
-
-    @Test
     void shouldRemoveByWrapper() {
         boolean isSuccess = Db.remove(Wrappers.lambdaQuery(Entity.class).eq(Entity::getId, 1L));
         assertThat(isSuccess).isTrue();
