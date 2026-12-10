@@ -185,11 +185,15 @@ public class MybatisParameterHandler extends DefaultParameterHandler {
         } else if (parameterObject instanceof Map) {
             Collection<Object> parameters = new ArrayList<>();
             Map<String, Object> parameterMap = (Map) parameterObject;
-            Set<Object> objectSet = Collections.newSetFromMap(new IdentityHashMap<>(parameterMap.size()));
+            Set<Object> parameterContainers = Collections.newSetFromMap(new IdentityHashMap<>(parameterMap.size()));
+            Set<Object> parametersToProcess = Collections.newSetFromMap(new IdentityHashMap<>(parameterMap.size()));
             parameterMap.forEach((k, v) -> {
-                if (objectSet.add(v)) {
-                    Collection<Object> collection = toCollection(v);
-                    parameters.addAll(collection);
+                if (parameterContainers.add(v)) {
+                    for (Object parameter : toCollection(v)) {
+                        if (parametersToProcess.add(parameter)) {
+                            parameters.add(parameter);
+                        }
+                    }
                 }
             });
             return parameters;

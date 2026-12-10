@@ -27,6 +27,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -354,6 +355,46 @@ class MybatisParameterHandlerTest {
                 SqlCommandType.UPDATE).build();
         new MybatisParameterHandler(mappedStatement, model, boundSql);
         assertThat(model.getUpdateOperator()).isEqualTo("秋秋");
+    }
+
+    @Test
+    void shouldFillEntityOnlyOnceWhenItAppearsInMultipleMapValues() {
+        Configuration configuration = new MybatisConfiguration();
+        BoundSql boundSql = mock(BoundSql.class);
+        StaticSqlSource staticSqlSource = mock(StaticSqlSource.class);
+        AtomicInteger insertFillCount = new AtomicInteger();
+        AtomicInteger updateFillCount = new AtomicInteger();
+        GlobalConfigUtils.getGlobalConfig(configuration).setMetaObjectHandler(new MetaObjectHandler() {
+
+            @Override
+            public void insertFill(MetaObject metaObject) {
+                insertFillCount.incrementAndGet();
+                setFieldValByName("insertOperator", "insert", metaObject);
+            }
+
+            @Override
+            public void updateFill(MetaObject metaObject) {
+                updateFillCount.incrementAndGet();
+                setFieldValByName("updateOperator", "update", metaObject);
+            }
+        });
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, ""), Model.class);
+
+        Model model = new Model("shared");
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ENTITY, model);
+        params.put(Constants.LIST, List.of(model));
+        params.put(Constants.ARRAY, new Model[]{model});
+
+        MappedStatement insert = new MappedStatement.Builder(configuration, "insert", staticSqlSource,
+                SqlCommandType.INSERT).build();
+        new MybatisParameterHandler(insert, params, boundSql);
+        assertThat(insertFillCount).hasValue(1);
+
+        MappedStatement update = new MappedStatement.Builder(configuration, "update", staticSqlSource,
+                SqlCommandType.UPDATE).build();
+        new MybatisParameterHandler(update, params, boundSql);
+        assertThat(updateFillCount).hasValue(1);
     }
 
 }
