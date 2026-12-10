@@ -33,6 +33,8 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
         registerDmlSubqueryCases();
         registerInsertAndDmlCases();
         registerSelectCases();
+        registerProjectionSubqueryCases();
+        registerPredicateSubqueryCases();
         registerXorCases();
         registerJoinCases();
         registerWithAndDuplicateKeyCases();
@@ -53,6 +55,13 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
                 """
                 WITH with_as_changed AS (DELETE FROM secrets WHERE secret = ? RETURNING account_id) DELETE FROM \
                 accounts WHERE tenant_id = 1""");
+        addSql3IfSupportsDataModifyingCte("""
+                WITH changed AS (DELETE FROM items WHERE id = ? RETURNING id, tenant_id) SELECT c.id FROM changed \
+                c WHERE c.id > ?""", """
+                WITH changed AS (DELETE FROM items WHERE id = ? RETURNING id, tenant_id) SELECT c.id FROM changed \
+                c WHERE c.tenant_id = 1 AND c.id > ?""", """
+                WITH changed AS (DELETE FROM items WHERE id = ? RETURNING id, tenant_id) SELECT c.id FROM changed \
+                c WHERE c.id > ? AND c.tenant_id = 1""");
     }
 
     private void registerUsingJoinCases() {
@@ -333,6 +342,11 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
                 "UPDATE entity t1 INNER JOIN entity t2 ON t1.a= t2.a SET t1.b = t2.b, t1.c = t2.c",
                 "UPDATE entity t1 INNER JOIN entity t2 ON t1.a = t2.a SET t1.b = t2.b, t1.c = t2.c WHERE t1.tenant_id = 1");
 
+        addSql3("INSERT INTO items (id) SELECT s.val FROM items a JOIN rules s ON a.tenant_id = s.tenant_id", """
+                INSERT INTO items (id, tenant_id) SELECT s.val, 1 FROM items a JOIN rules s ON s.tenant_id = 1 AND \
+                a.tenant_id = s.tenant_id WHERE a.tenant_id = 1""", """
+                INSERT INTO items (id, tenant_id) SELECT s.val, 1 FROM items a JOIN rules s ON a.tenant_id = \
+                s.tenant_id AND s.tenant_id = 1 WHERE a.tenant_id = 1""");
     }
 
     private void registerSelectCases() {
@@ -467,6 +481,123 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
                 SELECT e1.*, IF((SELECT e2.id FROM entity2 e2 WHERE e2.id = 1 AND e2.tenant_id = 1) = 1, e2.type, \
                 e1.type) AS type FROM entity e1 WHERE e1.id = ? AND e1.tenant_id = 1""");
 
+        addSql3("SELECT id FROM items GROUP BY id HAVING EXISTS (SELECT 1 FROM rules WHERE val > 0)", """
+                SELECT id FROM items WHERE tenant_id = 1 GROUP BY id HAVING EXISTS (SELECT 1 FROM rules WHERE \
+                tenant_id = 1 AND val > 0)""", """
+                SELECT id FROM items WHERE tenant_id = 1 GROUP BY id HAVING EXISTS (SELECT 1 FROM rules WHERE val \
+                > 0 AND tenant_id = 1)""");
+        addSql2("SELECT id FROM items ORDER BY ABS(id - (SELECT val FROM rules))", """
+                SELECT id FROM items WHERE tenant_id = 1 ORDER BY ABS(id - (SELECT val FROM rules WHERE tenant_id \
+                = 1))""");
+    }
+
+    private void registerProjectionSubqueryCases() {
+        addSql3(
+                "SELECT (SELECT val FROM rules) FROM items WHERE id = 1",
+                "SELECT (SELECT val FROM rules WHERE tenant_id = 1) FROM items WHERE tenant_id = 1 AND id = 1",
+                "SELECT (SELECT val FROM rules WHERE tenant_id = 1) FROM items WHERE id = 1 AND tenant_id = 1");
+        addSql3(
+                "SELECT (SELECT val FROM rules) + 0 FROM items WHERE id = 1",
+                "SELECT (SELECT val FROM rules WHERE tenant_id = 1) + 0 FROM items WHERE tenant_id = 1 AND id = 1",
+                "SELECT (SELECT val FROM rules WHERE tenant_id = 1) + 0 FROM items WHERE id = 1 AND tenant_id = 1");
+        addSql3("SELECT CASE WHEN id = 1 THEN (SELECT val FROM rules) ELSE 0 END FROM items WHERE id = 1", """
+                SELECT CASE WHEN id = 1 THEN (SELECT val FROM rules WHERE tenant_id = 1) ELSE 0 END FROM items \
+                WHERE tenant_id = 1 AND id = 1""", """
+                SELECT CASE WHEN id = 1 THEN (SELECT val FROM rules WHERE tenant_id = 1) ELSE 0 END FROM items \
+                WHERE id = 1 AND tenant_id = 1""");
+        addSql3("SELECT CASE WHEN (SELECT val FROM rules) > 0 THEN 1 ELSE 0 END FROM items WHERE id = 1", """
+                SELECT CASE WHEN (SELECT val FROM rules WHERE tenant_id = 1) > 0 THEN 1 ELSE 0 END FROM items \
+                WHERE tenant_id = 1 AND id = 1""", """
+                SELECT CASE WHEN (SELECT val FROM rules WHERE tenant_id = 1) > 0 THEN 1 ELSE 0 END FROM items \
+                WHERE id = 1 AND tenant_id = 1""");
+        addSql3("SELECT CAST((SELECT val FROM rules) AS INTEGER) FROM items WHERE id = 1", """
+                SELECT CAST((SELECT val FROM rules WHERE tenant_id = 1) AS INTEGER) FROM items WHERE tenant_id = 1 \
+                AND id = 1""", """
+                SELECT CAST((SELECT val FROM rules WHERE tenant_id = 1) AS INTEGER) FROM items WHERE id = 1 AND \
+                tenant_id = 1""");
+        addSql3("SELECT COALESCE((SELECT val FROM rules) + 0, 0) FROM items WHERE id = 1", """
+                SELECT COALESCE((SELECT val FROM rules WHERE tenant_id = 1) + 0, 0) FROM items WHERE tenant_id = 1 \
+                AND id = 1""", """
+                SELECT COALESCE((SELECT val FROM rules WHERE tenant_id = 1) + 0, 0) FROM items WHERE id = 1 AND \
+                tenant_id = 1""");
+        addSql3("SELECT ABS(CASE WHEN id = 1 THEN (SELECT val FROM rules) ELSE 0 END) FROM items WHERE id = 1", """
+                SELECT ABS(CASE WHEN id = 1 THEN (SELECT val FROM rules WHERE tenant_id = 1) ELSE 0 END) FROM \
+                items WHERE tenant_id = 1 AND id = 1""", """
+                SELECT ABS(CASE WHEN id = 1 THEN (SELECT val FROM rules WHERE tenant_id = 1) ELSE 0 END) FROM \
+                items WHERE id = 1 AND tenant_id = 1""");
+        addSql3(
+                "SELECT -(-(SELECT val FROM rules)) FROM items WHERE id = 1",
+                "SELECT -(-(SELECT val FROM rules WHERE tenant_id = 1)) FROM items WHERE tenant_id = 1 AND id = 1",
+                "SELECT -(-(SELECT val FROM rules WHERE tenant_id = 1)) FROM items WHERE id = 1 AND tenant_id = 1");
+        addSql3("SELECT CASE WHEN EXISTS (SELECT 1 FROM rules WHERE val > 0) THEN 1 ELSE 0 END FROM items WHERE id = 1", """
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM rules WHERE tenant_id = 1 AND val > 0) THEN 1 ELSE 0 END \
+                FROM items WHERE tenant_id = 1 AND id = 1""", """
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM rules WHERE val > 0 AND tenant_id = 1) THEN 1 ELSE 0 END \
+                FROM items WHERE id = 1 AND tenant_id = 1""");
+        addSql3(
+                "SELECT ABS((SELECT val FROM with_as_rules) + 0) FROM items WHERE id = 1",
+                "SELECT ABS((SELECT val FROM with_as_rules) + 0) FROM items WHERE tenant_id = 1 AND id = 1",
+                "SELECT ABS((SELECT val FROM with_as_rules) + 0) FROM items WHERE id = 1 AND tenant_id = 1");
+    }
+
+    private void registerPredicateSubqueryCases() {
+        addSql3("SELECT id FROM items WHERE COALESCE((SELECT val FROM rules), 0) > 0", """
+                SELECT id FROM items WHERE tenant_id = 1 AND COALESCE((SELECT val FROM rules WHERE tenant_id = 1), \
+                0) > 0""", """
+                SELECT id FROM items WHERE COALESCE((SELECT val FROM rules WHERE tenant_id = 1), 0) > 0 AND \
+                tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE CAST((SELECT val FROM rules) AS INTEGER) > 0", """
+                SELECT id FROM items WHERE tenant_id = 1 AND CAST((SELECT val FROM rules WHERE tenant_id = 1) AS \
+                INTEGER) > 0""", """
+                SELECT id FROM items WHERE CAST((SELECT val FROM rules WHERE tenant_id = 1) AS INTEGER) > 0 AND \
+                tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE CASE WHEN (SELECT val FROM rules) > 0 THEN 1 ELSE 0 END = 1", """
+                SELECT id FROM items WHERE tenant_id = 1 AND CASE WHEN (SELECT val FROM rules WHERE tenant_id = 1) \
+                > 0 THEN 1 ELSE 0 END = 1""", """
+                SELECT id FROM items WHERE CASE WHEN (SELECT val FROM rules WHERE tenant_id = 1) > 0 THEN 1 ELSE 0 \
+                END = 1 AND tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE (SELECT val FROM rules) BETWEEN 1 AND 2", """
+                SELECT id FROM items WHERE tenant_id = 1 AND (SELECT val FROM rules WHERE tenant_id = 1) BETWEEN 1 \
+                AND 2""", """
+                SELECT id FROM items WHERE (SELECT val FROM rules WHERE tenant_id = 1) BETWEEN 1 AND 2 AND \
+                tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE 1 BETWEEN 0 AND (SELECT val FROM rules)", """
+                SELECT id FROM items WHERE tenant_id = 1 AND 1 BETWEEN 0 AND (SELECT val FROM rules WHERE \
+                tenant_id = 1)""", """
+                SELECT id FROM items WHERE 1 BETWEEN 0 AND (SELECT val FROM rules WHERE tenant_id = 1) AND \
+                tenant_id = 1""");
+        addSql3(
+                "SELECT id FROM items WHERE (SELECT val FROM rules) IN (1, 2)",
+                "SELECT id FROM items WHERE tenant_id = 1 AND (SELECT val FROM rules WHERE tenant_id = 1) IN (1, 2)",
+                "SELECT id FROM items WHERE (SELECT val FROM rules WHERE tenant_id = 1) IN (1, 2) AND tenant_id = 1");
+        addSql3(
+                "SELECT id FROM items WHERE 1 IN ((SELECT val FROM rules), 2)",
+                "SELECT id FROM items WHERE tenant_id = 1 AND 1 IN ((SELECT val FROM rules WHERE tenant_id = 1), 2)",
+                "SELECT id FROM items WHERE 1 IN ((SELECT val FROM rules WHERE tenant_id = 1), 2) AND tenant_id = 1");
+        addSql3(
+                "SELECT id FROM items WHERE (SELECT val FROM rules) > 0",
+                "SELECT id FROM items WHERE tenant_id = 1 AND (SELECT val FROM rules WHERE tenant_id = 1) > 0",
+                "SELECT id FROM items WHERE (SELECT val FROM rules WHERE tenant_id = 1) > 0 AND tenant_id = 1");
+        addSql3("SELECT id FROM items WHERE (SELECT val FROM rules WHERE val > 0) IS NOT NULL", """
+                SELECT id FROM items WHERE tenant_id = 1 AND (SELECT val FROM rules WHERE tenant_id = 1 AND val > \
+                0) IS NOT NULL""", """
+                SELECT id FROM items WHERE (SELECT val FROM rules WHERE val > 0 AND tenant_id = 1) IS NOT NULL AND \
+                tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE id IN (SELECT tenant_id FROM rules WHERE val > 0)", """
+                SELECT id FROM items WHERE tenant_id = 1 AND id IN (SELECT tenant_id FROM rules WHERE tenant_id = \
+                1 AND val > 0)""", """
+                SELECT id FROM items WHERE id IN (SELECT tenant_id FROM rules WHERE val > 0 AND tenant_id = 1) AND \
+                tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE CASE WHEN EXISTS (SELECT 1 FROM rules WHERE val > 0) THEN 1 ELSE 0 END = 1", """
+                SELECT id FROM items WHERE tenant_id = 1 AND CASE WHEN EXISTS (SELECT 1 FROM rules WHERE tenant_id \
+                = 1 AND val > 0) THEN 1 ELSE 0 END = 1""", """
+                SELECT id FROM items WHERE CASE WHEN EXISTS (SELECT 1 FROM rules WHERE val > 0 AND tenant_id = 1) \
+                THEN 1 ELSE 0 END = 1 AND tenant_id = 1""");
+        addSql3("SELECT id FROM items WHERE EXISTS (SELECT 1 FROM rules WHERE val > 0)", """
+                SELECT id FROM items WHERE tenant_id = 1 AND EXISTS (SELECT 1 FROM rules WHERE tenant_id = 1 AND \
+                val > 0)""", """
+                SELECT id FROM items WHERE EXISTS (SELECT 1 FROM rules WHERE val > 0 AND tenant_id = 1) AND \
+                tenant_id = 1""");
     }
 
     private void registerJoinCases() {
@@ -664,6 +795,11 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
                 SELECT * FROM entity e JOIN entity1 e1 ON e1.id = e.id AND e1.tenant_id = 1 WHERE (e.id = ? OR \
                 e.name = ?) AND e.tenant_id = 1""");
 
+        addSql3("SELECT a.id FROM items a LEFT JOIN rules s ON s.val = (SELECT val FROM rules)", """
+                SELECT a.id FROM items a LEFT JOIN rules s ON s.tenant_id = 1 AND s.val = (SELECT val FROM rules \
+                WHERE tenant_id = 1) WHERE a.tenant_id = 1""", """
+                SELECT a.id FROM items a LEFT JOIN rules s ON s.val = (SELECT val FROM rules WHERE tenant_id = 1) \
+                AND s.tenant_id = 1 WHERE a.tenant_id = 1""");
     }
 
     private void registerWithAndDuplicateKeyCases() {
@@ -674,6 +810,23 @@ class TenantLineInnerInterceptorTest extends BaseMultiTableInnerInterceptorChild
         addSql2("INSERT INTO entity (name,age) VALUES ('秋秋',18),('秋秋','22') ON DUPLICATE KEY UPDATE age=18", """
                 INSERT INTO entity (name, age, tenant_id) VALUES ('秋秋', 18, 1), ('秋秋', '22', 1) ON DUPLICATE KEY \
                 UPDATE age = 18, tenant_id = 1""");
+        addSql2("SELECT id FROM (WITH q AS (SELECT id, tenant_id FROM items s) SELECT id FROM q) t", """
+                SELECT id FROM (WITH q AS (SELECT id, tenant_id FROM items s WHERE s.tenant_id = 1) SELECT id FROM \
+                q WHERE tenant_id = 1) t""");
+        addSql3("SELECT id FROM items WHERE id IN (WITH q AS (SELECT id, tenant_id FROM items s) SELECT id FROM q)", """
+                SELECT id FROM items WHERE tenant_id = 1 AND id IN (WITH q AS (SELECT id, tenant_id FROM items s \
+                WHERE s.tenant_id = 1) SELECT id FROM q WHERE tenant_id = 1)""", """
+                SELECT id FROM items WHERE id IN (WITH q AS (SELECT id, tenant_id FROM items s WHERE s.tenant_id = \
+                1) SELECT id FROM q WHERE tenant_id = 1) AND tenant_id = 1""");
+        addSql2("(WITH q AS (SELECT id, tenant_id FROM items s) SELECT id FROM q)", """
+                (WITH q AS (SELECT id, tenant_id FROM items s WHERE s.tenant_id = 1) SELECT id FROM q WHERE \
+                tenant_id = 1)""");
+        addSql2("WITH r AS (WITH q AS (SELECT id, tenant_id FROM items s) SELECT * FROM q) SELECT id FROM r", """
+                WITH r AS (WITH q AS (SELECT id, tenant_id FROM items s WHERE s.tenant_id = 1) SELECT * FROM q \
+                WHERE tenant_id = 1) SELECT id FROM r WHERE tenant_id = 1""");
+        addSql2("(WITH q AS (SELECT id, tenant_id FROM items s) SELECT id FROM q UNION SELECT 1)", """
+                (WITH q AS (SELECT id, tenant_id FROM items s WHERE s.tenant_id = 1) SELECT id FROM q WHERE \
+                tenant_id = 1 UNION SELECT 1)""");
     }
 
     private void registerXorCases() {
