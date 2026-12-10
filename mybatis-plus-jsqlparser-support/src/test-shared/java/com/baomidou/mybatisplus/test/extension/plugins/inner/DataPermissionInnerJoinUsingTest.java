@@ -1,6 +1,5 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
@@ -8,17 +7,16 @@ import net.sf.jsqlparser.schema.Column;
 import org.junit.jupiter.api.Tag;
 
 @Tag("unit")
-class MultiDataPermissionInnerJoinUsingTest extends BaseMultiTableInnerInterceptorChildrenBaseTest {
+class DataPermissionInnerJoinUsingTest extends BaseMultiTableInnerInterceptorChildrenBaseTest {
 
-    private final DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
-            (MultiDataPermissionHandler) (table, where, id) -> {
-                if (table.getName().startsWith("with_as")) {
-                    return null;
-                }
-                return new EqualsTo(new Column(table.getAlias().getName() + ".tenant_id"), new LongValue(1));
-            });
+    private final DataPermissionInterceptor interceptor = new DataPermissionInterceptor((table, where, id) -> {
+        if (table.getName().startsWith("with_as")) {
+            return null;
+        }
+        return new EqualsTo(new Column(table.getAlias().getName() + ".tenant_id"), new LongValue(1));
+    });
 
-    MultiDataPermissionInnerJoinUsingTest() {
+    DataPermissionInnerJoinUsingTest() {
         registerUsingJoinCases();
     }
 

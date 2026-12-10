@@ -1,6 +1,5 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
@@ -11,7 +10,7 @@ import org.junit.jupiter.api.Tag;
 class DataPermissionSharedTraversalTest extends BaseMultiTableInnerInterceptorChildrenBaseTest {
 
     private final DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
-            (MultiDataPermissionHandler) (table, where, mappedStatementId) -> {
+            (table, where, mappedStatementId) -> {
                 if (table.getName().startsWith("cte_")) {
                     return null;
                 }

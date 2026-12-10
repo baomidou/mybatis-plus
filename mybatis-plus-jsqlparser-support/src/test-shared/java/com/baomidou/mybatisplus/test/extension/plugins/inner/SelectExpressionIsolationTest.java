@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.BaseMultiTableInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
@@ -173,14 +172,13 @@ class SelectExpressionIsolationTest {
     @Test
     void predicateSubqueriesAreVisitedOnceAndIgnoredTablesStayIgnored() {
         List<String> visited = new ArrayList<>();
-        DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
-                (MultiDataPermissionHandler) (table, where, id) -> {
-                    assertThat(id).isEqualTo("predicateMapper");
-                    visited.add(table.getName());
-                    return "public_limits".equals(table.getName())
-                            ? null
-                            : new EqualsTo(new Column(table.getAlias().getName() + ".allowed"), new LongValue(1));
-                });
+        DataPermissionInterceptor interceptor = new DataPermissionInterceptor((table, where, id) -> {
+            assertThat(id).isEqualTo("predicateMapper");
+            visited.add(table.getName());
+            return "public_limits".equals(table.getName())
+                    ? null
+                    : new EqualsTo(new Column(table.getAlias().getName() + ".allowed"), new LongValue(1));
+        });
         String sql = "SELECT a.id FROM accounts a WHERE COALESCE((SELECT MAX(s.amount) FROM secrets s "
                 + "WHERE s.id = :first), 0) > :second AND EXISTS (SELECT 1 FROM public_limits p WHERE p.id = a.id)";
         assertThat(interceptor.parserSingle(sql, "predicateMapper")).isEqualTo(
@@ -277,7 +275,7 @@ class SelectExpressionIsolationTest {
     }
 
     private static DataPermissionInterceptor permission() {
-        return new DataPermissionInterceptor((MultiDataPermissionHandler) (table, where, id) -> {
+        return new DataPermissionInterceptor((table, where, id) -> {
             assertThat(id).isEqualTo("projectionMapper");
             return new EqualsTo(new Column(table, "tenant_id"), new LongValue(1));
         });

@@ -22,7 +22,11 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
     private final List<IfSupportsDataModifyingCte> dataModifyingCteCases = new ArrayList<>();
 
     protected void addSql3(String sql, String first, String last) {
-        sqlCases3.add(new SqlCase3(sql, first, last));
+        addSql3(sql, first, last, null);
+    }
+
+    protected void addSql3(String sql, String first, String last, Object context) {
+        sqlCases3.add(new SqlCase3(sql, first, last, context));
     }
 
     protected void addSql2(String sql, String expected) {
@@ -38,7 +42,7 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
     }
 
     protected void addSql3IfSupportsDataModifyingCte(String sql, String first, String last) {
-        dataModifyingCteCases.add(new IfSupportsDataModifyingCte(new SqlCase3(sql, first, last)));
+        dataModifyingCteCases.add(new IfSupportsDataModifyingCte(new SqlCase3(sql, first, last, null)));
     }
 
     @ParameterizedTest
@@ -66,10 +70,10 @@ abstract class BaseMultiTableInnerInterceptorChildrenBaseTest {
         interceptor.setExpressionAppendMode(appendMode);
         String expectedSql = expected.forMode(appendMode);
         assertThat(expectedSql).as("Expected SQL for %s: %s", appendMode, expected.sql()).isNotNull();
-        assertThat(interceptor.parserSingle(expected.sql(), null)).isEqualTo(expectedSql);
+        assertThat(interceptor.parserSingle(expected.sql(), expected.context())).isEqualTo(expectedSql);
     }
 
-    protected record SqlCase3(String sql, String first, String last) {
+    protected record SqlCase3(String sql, String first, String last, Object context) {
 
         String forMode(ExpressionAppendMode appendMode) {
             return appendMode == ExpressionAppendMode.LAST ? last : first;

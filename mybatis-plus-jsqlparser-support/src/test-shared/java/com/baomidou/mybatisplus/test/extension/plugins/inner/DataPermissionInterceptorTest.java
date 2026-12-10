@@ -2,9 +2,6 @@ package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import net.sf.jsqlparser.JSQLParserException;
-import net.sf.jsqlparser.expression.Expression;
-import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
-import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Tag;
 
@@ -41,18 +38,13 @@ public class DataPermissionInterceptorTest extends BaseMultiTableInnerIntercepto
     };
 
     private static final DataPermissionInterceptor INTERCEPTOR = new DataPermissionInterceptor(
-            (where, mappedStatementId) -> {
+            (table, where, mappedStatementId) -> {
+                if (TEST_2.equals(mappedStatementId) && !"sys_user".equals(table.getName())) {
+                    return null;
+                }
                 try {
                     String sqlSegment = SQL_SEGMENT_MAP.get(mappedStatementId);
-                    Expression sqlSegmentExpression = CCJSqlParserUtil.parseCondExpression(sqlSegment);
-                    if (null != where) {
-                        if (mappedStatementId.equals(TEST_4)) {
-                            // 这里测试返回 OR 条件
-                            return new OrExpression(where, sqlSegmentExpression);
-                        }
-                        return new AndExpression(where, sqlSegmentExpression);
-                    }
-                    return sqlSegmentExpression;
+                    return CCJSqlParserUtil.parseCondExpression(sqlSegment);
                 } catch (JSQLParserException e) {
                     throw new IllegalStateException("数据权限规则解析失败", e);
                 }
@@ -67,26 +59,34 @@ public class DataPermissionInterceptorTest extends BaseMultiTableInnerIntercepto
         addSql2(
                 "select * from sys_user u",
                 "SELECT * FROM sys_user u WHERE u.username = '123' OR u.userId IN (1, 2, 3)", TEST_1);
-        addSql2("""
+        addSql3("""
                 select u.username from sys_user u \
                 join sys_user_role r on u.id=r.user_id \
                 where r.role_id=3""", """
                 SELECT u.username FROM sys_user u \
                 JOIN sys_user_role r ON u.id = r.user_id \
+                WHERE u.state = 1 AND u.amount > 1000 AND r.role_id = 3""", """
+                SELECT u.username FROM sys_user u \
+                JOIN sys_user_role r ON u.id = r.user_id \
                 WHERE r.role_id = 3 AND u.state = 1 AND u.amount > 1000""", TEST_2);
-        addSql2(
+        addSql3(
                 "select * from sys_role r where r.company_id=6",
+                "SELECT * FROM sys_role r WHERE r.companyId IN (1, 2, 3) AND r.company_id = 6",
                 "SELECT * FROM sys_role r WHERE r.company_id = 6 AND r.companyId IN (1, 2, 3)", TEST_3);
-        addSql2("""
+        addSql3("""
                 select * from sys_role r where r.company_id=6 \
                 UNION ALL select * from sys_role r where r.company_id=7""", """
+                SELECT * FROM sys_role r WHERE r.companyId IN (1, 2, 3) AND r.company_id = 6 \
+                UNION ALL SELECT * FROM sys_role r WHERE r.companyId IN (1, 2, 3) AND r.company_id = 7""", """
                 SELECT * FROM sys_role r WHERE r.company_id = 6 AND r.companyId IN (1, 2, 3) \
                 UNION ALL SELECT * FROM sys_role r WHERE r.company_id = 7 AND r.companyId IN (1, 2, 3)""", TEST_3);
-        addSql2(
+        addSql3(
                 "select * from sys_role r where r.id=3",
-                "SELECT * FROM sys_role r WHERE r.id = 3 OR r.username LIKE 'abc%'", TEST_4);
-        addSql2(
+                "SELECT * FROM sys_role r WHERE r.username LIKE 'abc%' AND r.id = 3",
+                "SELECT * FROM sys_role r WHERE r.id = 3 AND r.username LIKE 'abc%'", TEST_4);
+        addSql3(
                 "select * from sys_role r where r.id=3",
+                "SELECT * FROM sys_role r WHERE r.id = 1 AND r.role_id IN (SELECT s.id FROM sys_role s) AND r.id = 3",
                 "SELECT * FROM sys_role r WHERE r.id = 3 AND r.id = 1 AND r.role_id IN (SELECT s.id FROM sys_role s)",
                 TEST_5);
     }

@@ -16,21 +16,28 @@
 package com.baomidou.mybatisplus.extension.plugins.handler;
 
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.schema.Table;
 
 /**
  * 数据权限处理器
  *
+ * <p>
+ * 旧的两参数实现迁移时，只需返回当前表的权限条件，原有条件由拦截器合并。
+ * </p>
+ *
  * @author hubin
  * @since 3.4.1 +
  */
+@FunctionalInterface
 public interface DataPermissionHandler {
 
     /**
      * 获取数据权限 SQL 片段
      *
-     * @param where 待执行 SQL Where 条件表达式
+     * @param table 当前表，可获取表名和别名
+     * @param where 当前原有的条件表达式，可以为 null
      * @param mappedStatementId Mybatis MappedStatement Id 根据该参数可以判断具体执行方法
-     * @return JSqlParser 条件表达式，返回的条件表达式会覆盖原有的条件表达式
+     * @return 要与原有条件通过 AND 合并的权限条件，返回 null 表示不追加条件
      */
-    Expression getSqlSegment(Expression where, String mappedStatementId);
+    Expression getSqlSegment(Table table, Expression where, String mappedStatementId);
 }

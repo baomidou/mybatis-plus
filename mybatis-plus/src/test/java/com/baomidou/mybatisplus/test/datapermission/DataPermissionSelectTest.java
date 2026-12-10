@@ -3,15 +3,12 @@ package com.baomidou.mybatisplus.test.datapermission;
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.annotation.InterceptorIgnore;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.baomidou.mybatisplus.extension.plugins.handler.DataPermissionHandler;
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import net.sf.jsqlparser.expression.LongValue;
-import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.schema.Column;
 import org.apache.ibatis.annotations.Many;
@@ -27,12 +24,9 @@ import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.RowBounds;
 import org.apache.ibatis.session.SqlSession;
-import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -43,16 +37,16 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Tag("integration")
-@ParameterizedClass
-@MethodSource("handlers")
 class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.DataPermissionItemMapper> {
 
     private int cursorCalls;
     private boolean expectPermission = true;
 
-    DataPermissionSelectTest(DataPermissionHandler handler) {
+    DataPermissionSelectTest() {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new DataPermissionInterceptor(handler));
+        interceptor.addInnerInterceptor(
+                new DataPermissionInterceptor(
+                        (table, where, id) -> new EqualsTo(new Column("dept_id"), new LongValue(10))));
         interceptor.addInnerInterceptor(new PaginationInnerInterceptor(DbType.H2));
         interceptor.addInnerInterceptor(new InnerInterceptor() {
 
@@ -76,17 +70,6 @@ class DataPermissionSelectTest extends DbTestSupport<DataPermissionSelectTest.Da
             }
         });
         sqlSessionFactory.getConfiguration().addInterceptor(interceptor);
-    }
-
-    static List<Named<DataPermissionHandler>> handlers() {
-        DataPermissionHandler legacy = (where,
-                id) -> where == null ? departmentFilter() : new AndExpression(where, departmentFilter());
-        MultiDataPermissionHandler multi = (table, where, id) -> departmentFilter();
-        return List.of(Named.of("DataPermissionHandler", legacy), Named.of("MultiDataPermissionHandler", multi));
-    }
-
-    private static EqualsTo departmentFilter() {
-        return new EqualsTo(new Column("dept_id"), new LongValue(10));
     }
 
     @Test

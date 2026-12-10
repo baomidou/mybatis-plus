@@ -1,7 +1,7 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.core.toolkit.StringPool;
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
+import com.baomidou.mybatisplus.extension.plugins.handler.DataPermissionHandler;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
 import com.google.common.collect.HashBasedTable;
 import lombok.extern.slf4j.Slf4j;
@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("unit")
 @Slf4j
-public class MultiDataPermissionInterceptorTest {
+public class DataPermissionTableFilterTest {
 
     /**
      * 这里可以理解为数据库配置的数据权限规则 SQL
@@ -59,7 +59,7 @@ public class MultiDataPermissionInterceptorTest {
         sqlSegmentMap.put(TEST_8_4, "fund", "user_id=1 or dept_id=1");
         sqlSegmentMap.put(TEST_8_5, "table1", "u.user_id=1");
         sqlSegmentMap.put(TEST_8_5, "table2", "u.dept_id=1");
-        interceptor = new DataPermissionInterceptor(new MultiDataPermissionHandler() {
+        interceptor = new DataPermissionInterceptor(new DataPermissionHandler() {
 
             @Override
             public Expression getSqlSegment(final Table table, final Expression where, final String mappedStatementId) {
@@ -87,14 +87,13 @@ public class MultiDataPermissionInterceptorTest {
 
     @Test
     void parenthesizedUnionWithTableAliases() {
-        DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
-                (MultiDataPermissionHandler) (table, where, id) -> {
-                    try {
-                        return CCJSqlParserUtil.parseCondExpression(table.getAlias().getName() + ".companyId = 1");
-                    } catch (JSQLParserException e) {
-                        throw new IllegalStateException(e);
-                    }
-                });
+        DataPermissionInterceptor interceptor = new DataPermissionInterceptor((table, where, id) -> {
+            try {
+                return CCJSqlParserUtil.parseCondExpression(table.getAlias().getName() + ".companyId = 1");
+            } catch (JSQLParserException e) {
+                throw new IllegalStateException(e);
+            }
+        });
         assertThat(
                 interceptor.parserSingle("(SELECT r.id FROM sys_role r) UNION ALL (SELECT s.id FROM sys_role s)", null))
                 .isEqualTo("""

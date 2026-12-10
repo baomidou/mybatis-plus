@@ -19,7 +19,6 @@ import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
 import com.baomidou.mybatisplus.extension.plugins.handler.DataPermissionHandler;
-import com.baomidou.mybatisplus.extension.plugins.handler.MultiDataPermissionHandler;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -28,10 +27,7 @@ import lombok.ToString;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.delete.Delete;
-import net.sf.jsqlparser.statement.select.ParenthesedSelect;
-import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.update.Update;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.statement.StatementHandler;
@@ -107,43 +103,8 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
 
     @Override
     protected void processSelect(Select select, int index, String sql, Object obj) {
-        if (dataPermissionHandler == null) {
-            return;
-        }
-        if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
+        if (dataPermissionHandler != null) {
             processSelectBody(select, (String) obj);
-        } else {
-            // Keep the legacy handler's per-query contract and setWhere extension hook.
-            processLegacySelect(select, (String) obj);
-        }
-    }
-
-    protected void processLegacySelect(Select select, String whereSegment) {
-        if (select instanceof PlainSelect) {
-            setWhere((PlainSelect) select, whereSegment);
-        } else if (select instanceof ParenthesedSelect) {
-            processLegacySelect(((ParenthesedSelect) select).getSelect(), whereSegment);
-        } else if (select instanceof SetOperationList) {
-            for (Select branch : ((SetOperationList) select).getSelects()) {
-                processLegacySelect(branch, whereSegment);
-            }
-        }
-    }
-
-    /**
-     * 设置 where 条件
-     *
-     * @param plainSelect 查询对象
-     * @param whereSegment 查询条件片段
-     */
-    protected void setWhere(PlainSelect plainSelect, String whereSegment) {
-        if (dataPermissionHandler == null) {
-            return;
-        }
-        // 兼容旧版的数据权限处理
-        final Expression sqlSegment = dataPermissionHandler.getSqlSegment(plainSelect.getWhere(), whereSegment);
-        if (null != sqlSegment) {
-            plainSelect.setWhere(sqlSegment);
         }
     }
 
@@ -152,7 +113,7 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
      */
     @Override
     protected void processUpdate(Update update, int index, String sql, Object obj) {
-        if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
+        if (dataPermissionHandler != null) {
             JsqlParserAdapter.processWithItemsList(
                     update.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
             if (update.getUpdateSets() != null) {
@@ -172,7 +133,7 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
      */
     @Override
     protected void processDelete(Delete delete, int index, String sql, Object obj) {
-        if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
+        if (dataPermissionHandler != null) {
             JsqlParserAdapter.processWithItemsList(
                     delete.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
             processSelectExpression(delete.getWhere(), (String) obj);
@@ -185,15 +146,7 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
 
     protected Expression getUpdateOrDeleteExpression(final Table table, final Expression where,
             final String whereSegment) {
-        if (dataPermissionHandler == null) {
-            return null;
-        }
-        if (dataPermissionHandler instanceof MultiDataPermissionHandler) {
-            return andExpression(table, where, whereSegment);
-        } else {
-            // 兼容旧版的数据权限处理
-            return dataPermissionHandler.getSqlSegment(where, whereSegment);
-        }
+        return dataPermissionHandler == null ? null : andExpression(table, where, whereSegment);
     }
 
     @Override
@@ -201,8 +154,6 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
         if (dataPermissionHandler == null) {
             return null;
         }
-        // 只有新版数据权限处理器才会执行到这里
-        final MultiDataPermissionHandler handler = (MultiDataPermissionHandler) dataPermissionHandler;
-        return handler.getSqlSegment(table, where, whereSegment);
+        return dataPermissionHandler.getSqlSegment(table, where, whereSegment);
     }
 }
