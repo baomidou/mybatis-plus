@@ -16,7 +16,6 @@
 package com.baomidou.mybatisplus.extension.ddl;
 
 import com.baomidou.mybatisplus.core.toolkit.ClassUtils;
-import com.baomidou.mybatisplus.core.toolkit.StringPool;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.ddl.history.IDdlGenerator;
 import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
@@ -155,7 +154,7 @@ public class DdlScript {
     }
 
     /**
-     * 自定义 ScriptRunner
+     * 自定义 ScriptRunner。执行脚本时显式指定的分隔符优先。
      *
      * @param scriptRunnerConsumer 处理函数
      * @return this
@@ -173,7 +172,7 @@ public class DdlScript {
      * @throws Exception {@link org.apache.ibatis.jdbc.RuntimeSqlException}
      */
     public void run(String sqlScript) throws Exception {
-        this.run(sqlScript, StringPool.SEMICOLON);
+        this.run(sqlScript, (String) null);
     }
 
     /**
@@ -188,11 +187,11 @@ public class DdlScript {
     }
 
     public void run(Reader reader) throws Exception {
-        this.run(reader, this.autoCommit, StringPool.SEMICOLON);
+        this.run(reader, this.autoCommit, null);
     }
 
     public void run(Reader reader, boolean autoCommit) throws Exception {
-        this.run(reader, autoCommit, StringPool.SEMICOLON);
+        this.run(reader, autoCommit, null);
     }
 
     public void run(Reader reader, boolean autoCommit, String delimiter) throws Exception {
@@ -221,7 +220,7 @@ public class DdlScript {
     }
 
     /**
-     * 以默认分隔符(;) 执行 SQL 脚本
+     * 使用 ScriptRunner 的分隔符（默认为分号）执行 SQL 脚本
      *
      * @param driverClassName 连接驱动名
      * @param url 连接地址
@@ -236,18 +235,18 @@ public class DdlScript {
     @Deprecated
     public boolean execute(final String driverClassName, final String url, final String user, final String password,
             final String sqlScript, Consumer<String> exceptionConsumer) {
-        return this.execute(driverClassName, url, user, password, sqlScript, StringPool.SEMICOLON, exceptionConsumer);
+        return this.execute(driverClassName, url, user, password, sqlScript, null, exceptionConsumer);
     }
 
     /**
-     * 以默认分隔符(;) 执行 SQL 脚本
+     * 使用 ScriptRunner 的分隔符（默认为分号）执行 SQL 脚本
      *
      * @param sqlScript 执行 SQL脚本
      * @param exceptionConsumer 异常处理
      * @since 3.5.11
      */
     public boolean run(String sqlScript, Consumer<String> exceptionConsumer) {
-        return this.run(sqlScript, StringPool.SEMICOLON, exceptionConsumer);
+        return this.run(sqlScript, null, exceptionConsumer);
     }
 
     /**
