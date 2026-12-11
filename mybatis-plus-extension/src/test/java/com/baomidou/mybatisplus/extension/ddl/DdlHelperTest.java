@@ -287,6 +287,42 @@ public class DdlHelperTest {
     }
 
     @Test
+    void createsHistoryBeforeUsingFullLineDelimiterForScript() throws SQLException, IOException {
+        var ds = h2DataSource("ddl_full_line_delimiter", "DATABASE_TO_LOWER=TRUE");
+        Path script = Files
+                .writeString(tempDir.resolve("apply.sql"), "CREATE TABLE applied AS SELECT 'a$$b' AS val\n$$\n");
+        try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
+            DdlHelper.runScript(null, connection, List.of(script.toString()), runner -> {
+                runner.setDelimiter("$$");
+                runner.setFullLineDelimiter(true);
+            }, false, THROWS);
+            try (var rows = statement.executeQuery("SELECT val FROM applied")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getString(1)).isEqualTo("a$$b");
+            }
+            assertThat(historyRows(connection, "ddl_history")).containsExactly(script + "|sql");
+        }
+    }
+
+    @Test
+    void overridesConfiguredDelimiterOnlyForTheFileWithASuffix() throws SQLException, IOException {
+        var ds = h2DataSource("ddl_per_file_delimiter", "DATABASE_TO_LOWER=TRUE");
+        Path first = Files.writeString(tempDir.resolve("first.sql"), "CREATE TABLE applied (id INT)//");
+        Path second = Files.writeString(tempDir.resolve("second.sql"), "INSERT INTO applied VALUES (2)$$");
+        try (var connection = ds.getConnection(); var statement = connection.createStatement()) {
+            DdlHelper.runScript(
+                    null, connection, List.of(first + "#//", second.toString()), runner -> runner.setDelimiter("$$"),
+                    false, THROWS);
+            try (var rows = statement.executeQuery("SELECT id FROM applied")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isEqualTo(2);
+            }
+            assertThat(historyRows(connection, "ddl_history"))
+                    .containsExactlyInAnyOrder(first + "|sql", second + "|sql");
+        }
+    }
+
+    @Test
     void skipsPreviouslyExecutedScriptWithCustomDelimiter() throws Exception {
         var source = h2DataSource("ddl_custom_restart", "MODE=MySQL;DATABASE_TO_LOWER=TRUE");
         Path script = tempDir.resolve("initial_balance.sql");
