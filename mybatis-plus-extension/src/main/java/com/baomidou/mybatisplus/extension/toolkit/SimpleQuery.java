@@ -39,6 +39,8 @@ import java.util.stream.StreamSupport;
 
 /**
  * simple-query 让简单的查询更简单
+ * <p>
+ * 查询时优先使用 wrapper 的实体类型，未指定时从方法引用推断。
  *
  * @author VampireAchao
  * @since 2021/11/9 18:27
@@ -61,13 +63,20 @@ public class SimpleQuery {
         return (Class<E>) LambdaUtils.extract(sFunction).getInstantiatedClass();
     }
 
+    private static <E> List<E> selectList(LambdaQueryWrapper<E> wrapper, SFunction<E, ?> sFunction) {
+        if (wrapper.getEntityClass() == null) {
+            wrapper.setEntityClass(getType(sFunction));
+        }
+        return Db.list(wrapper);
+    }
+
     /**
      * ignore
      */
     @SafeVarargs
     public static <E, A> Map<A, E> keyMap(LambdaQueryWrapper<E> wrapper, SFunction<E, A> sFunction,
             Consumer<E>... peeks) {
-        return list2Map(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, Function.identity(), peeks);
+        return list2Map(selectList(wrapper, sFunction), sFunction, Function.identity(), peeks);
     }
 
     /**
@@ -84,8 +93,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <E, A> Map<A, E> keyMap(LambdaQueryWrapper<E> wrapper, SFunction<E, A> sFunction, boolean isParallel,
             Consumer<E>... peeks) {
-        return list2Map(
-                Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, Function.identity(), isParallel, peeks);
+        return list2Map(selectList(wrapper, sFunction), sFunction, Function.identity(), isParallel, peeks);
     }
 
     /**
@@ -94,7 +102,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <E, A, P> Map<A, P> map(LambdaQueryWrapper<E> wrapper, SFunction<E, A> keyFunc,
             SFunction<E, P> valueFunc, Consumer<E>... peeks) {
-        return list2Map(Db.list(wrapper.setEntityClass(getType(keyFunc))), keyFunc, valueFunc, peeks);
+        return list2Map(selectList(wrapper, keyFunc), keyFunc, valueFunc, peeks);
     }
 
     /**
@@ -113,7 +121,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <E, A, P> Map<A, P> map(LambdaQueryWrapper<E> wrapper, SFunction<E, A> keyFunc,
             SFunction<E, P> valueFunc, boolean isParallel, Consumer<E>... peeks) {
-        return list2Map(Db.list(wrapper.setEntityClass(getType(keyFunc))), keyFunc, valueFunc, isParallel, peeks);
+        return list2Map(selectList(wrapper, keyFunc), keyFunc, valueFunc, isParallel, peeks);
     }
 
     /**
@@ -122,7 +130,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <E, A> Map<A, List<E>> group(LambdaQueryWrapper<E> wrapper, SFunction<E, A> sFunction,
             Consumer<E>... peeks) {
-        return listGroupBy(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, peeks);
+        return listGroupBy(selectList(wrapper, sFunction), sFunction, peeks);
     }
 
     /**
@@ -131,7 +139,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <T, K> Map<K, List<T>> group(LambdaQueryWrapper<T> wrapper, SFunction<T, K> sFunction,
             boolean isParallel, Consumer<T>... peeks) {
-        return listGroupBy(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, isParallel, peeks);
+        return listGroupBy(selectList(wrapper, sFunction), sFunction, isParallel, peeks);
     }
 
     /**
@@ -140,7 +148,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <T, K, D, A> Map<K, D> group(LambdaQueryWrapper<T> wrapper, SFunction<T, K> sFunction,
             Collector<T, A, D> downstream, Consumer<T>... peeks) {
-        return listGroupBy(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, downstream, false, peeks);
+        return listGroupBy(selectList(wrapper, sFunction), sFunction, downstream, false, peeks);
     }
 
     /**
@@ -160,8 +168,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <T, K, D, A> Map<K, D> group(LambdaQueryWrapper<T> wrapper, SFunction<T, K> sFunction,
             Collector<T, A, D> downstream, boolean isParallel, Consumer<T>... peeks) {
-        return listGroupBy(
-                Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, downstream, isParallel, peeks);
+        return listGroupBy(selectList(wrapper, sFunction), sFunction, downstream, isParallel, peeks);
     }
 
     /**
@@ -169,7 +176,7 @@ public class SimpleQuery {
      */
     @SafeVarargs
     public static <E, A> List<A> list(LambdaQueryWrapper<E> wrapper, SFunction<E, A> sFunction, Consumer<E>... peeks) {
-        return list2List(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, peeks);
+        return list2List(selectList(wrapper, sFunction), sFunction, peeks);
     }
 
     /**
@@ -185,7 +192,7 @@ public class SimpleQuery {
     @SafeVarargs
     public static <E, A> List<A> list(LambdaQueryWrapper<E> wrapper, SFunction<E, A> sFunction, boolean isParallel,
             Consumer<E>... peeks) {
-        return list2List(Db.list(wrapper.setEntityClass(getType(sFunction))), sFunction, isParallel, peeks);
+        return list2List(selectList(wrapper, sFunction), sFunction, isParallel, peeks);
     }
 
     /**

@@ -2,10 +2,12 @@ package com.baomidou.mybatisplus.test.toolkit;
 
 import com.baomidou.mybatisplus.core.toolkit.Assert;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.toolkit.SimpleQuery;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import com.baomidou.mybatisplus.test.rewrite.Entity;
 import com.baomidou.mybatisplus.test.rewrite.EntityMapper;
+import com.baomidou.mybatisplus.test.rewrite.SimpleQueryEntityBase;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -25,6 +27,25 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @Tag("integration")
 class SimpleQueryTest extends DbTestSupport<EntityMapper> {
+
+    @Test
+    void shouldPreserveWrapperEntityClassForInheritedId() {
+        Entity ruben = new Entity();
+        ruben.setId(1L);
+        ruben.setName("ruben");
+        SFunction<Entity, Long> id = inheritedId();
+
+        for (var wrapper : List.of(lambdaQuery(Entity.class).eq(Entity::getId, 1L), lambdaQuery(ruben))) {
+            assertThat(SimpleQuery.keyMap(wrapper, id)).containsOnly(entry(1L, ruben));
+            assertThat(SimpleQuery.map(wrapper, id, Entity::getName)).containsOnly(entry(1L, "ruben"));
+            assertThat(SimpleQuery.group(wrapper, id)).containsOnly(entry(1L, List.of(ruben)));
+            assertThat(SimpleQuery.list(wrapper, id)).containsExactly(1L);
+        }
+    }
+
+    private static <T extends SimpleQueryEntityBase> SFunction<T, Long> inheritedId() {
+        return SimpleQueryEntityBase::getId;
+    }
 
     @Test
     void shouldQueryListWithSimpleQuery() {
