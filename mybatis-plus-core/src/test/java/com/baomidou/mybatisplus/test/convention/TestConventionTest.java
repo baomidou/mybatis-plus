@@ -395,11 +395,28 @@ class TestConventionTest {
     void noCaseFreeTestFileRemains() {
         Set<String> found = new TreeSet<>();
         for (Source source : testClasses()) {
-            if (!CASE_ANNOTATION.matcher(source.code()).find()) {
+            if (!CASE_ANNOTATION.matcher(source.code()).find() && !inheritsCases(source)) {
                 found.add(source.path());
             }
         }
         assertThat(found).as("T5 名为 *Test 却不含用例的基类与夹具（零容忍）：改名 *Support/*Fixture/*Sample").isEmpty();
+    }
+
+    /**
+     * 用例可以只写在基类里：{@code @ParameterizedTest} 方法随继承执行，子类源文件自然看不到注解。<br>
+     * 沿 {@code extends} 往上找到一个含用例的基类就认下来，只有整条继承链都没有用例才算零用例文件。
+     */
+    private static boolean inheritsCases(Source source) {
+        Set<String> visited = new HashSet<>();
+        for (Source current = superClass(source); current != null; current = superClass(current)) {
+            if (!visited.add(current.path())) {
+                return false;
+            }
+            if (CASE_ANNOTATION.matcher(current.code()).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Test

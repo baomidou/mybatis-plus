@@ -8,7 +8,5 @@ subprojects {
         implementation "${lib.caffeine}"
         testImplementation "io.github.classgraph:classgraph:4.8.184"
         testImplementation "${lib."spring-context-support"}"
-        testImplementation "${lib.h2}"
-        testImplementation group: 'com.google.guava', name: 'guava', version: '33.7.2-jre'
     }
 }
