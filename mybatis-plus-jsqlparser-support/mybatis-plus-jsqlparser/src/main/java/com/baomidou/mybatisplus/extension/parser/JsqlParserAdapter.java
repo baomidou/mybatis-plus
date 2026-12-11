@@ -84,6 +84,17 @@ public final class JsqlParserAdapter {
                 functionConsumer.accept(function);
                 return null;
             }
+
+            @Override
+            public <S> Void visit(TrimFunction trimFunction, S context) {
+                return visitExpressions(
+                        trimFunction, context, trimFunction.getExpression(), trimFunction.getFromExpression());
+            }
+
+            @Override
+            public <S> Void visit(TranscodingFunction transcodingFunction, S context) {
+                return visitExpressions(transcodingFunction, context, transcodingFunction.getExpression());
+            }
         }, null);
     }
 }

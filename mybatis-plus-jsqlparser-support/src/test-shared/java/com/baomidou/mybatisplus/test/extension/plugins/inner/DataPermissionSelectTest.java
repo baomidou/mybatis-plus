@@ -44,6 +44,9 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerSelectCases() {
+        addSql2(
+                "SELECT TRIM(LEADING FROM name) FROM user",
+                "SELECT Trim( LEADING FROM name ) FROM user WHERE user.allowed = 1");
         addSql3(
                 "SELECT id FROM item WHERE id = 1", "SELECT id FROM item WHERE item.allowed = 1 AND id = 1",
                 "SELECT id FROM item WHERE id = 1 AND item.allowed = 1");
@@ -63,6 +66,12 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerProjectionSubqueryCases() {
+        addSql2("SELECT TRIM(BOTH '0' FROM (SELECT MAX(name) FROM role)) FROM user", """
+                SELECT Trim( BOTH '0' FROM (SELECT MAX(name) FROM role WHERE role.allowed = 1) ) FROM user \
+                WHERE user.allowed = 1""");
+        addSql2("SELECT CONVERT((SELECT MAX(name) FROM role) USING utf8) FROM user", """
+                SELECT CONVERT( (SELECT MAX(name) FROM role WHERE role.allowed = 1) USING utf8 ) FROM user \
+                WHERE user.allowed = 1""");
         addSql3("SELECT (SELECT val FROM order) + 0 FROM item WHERE id = 1", """
                 SELECT (SELECT val FROM order WHERE order.allowed = 1) + 0 FROM item WHERE item.allowed = 1 \
                 AND id = 1""", """

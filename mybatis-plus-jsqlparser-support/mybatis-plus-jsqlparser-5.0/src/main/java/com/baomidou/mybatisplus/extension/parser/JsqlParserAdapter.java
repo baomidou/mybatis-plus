@@ -80,6 +80,25 @@ public final class JsqlParserAdapter {
                 functionConsumer.accept(function);
                 return null;
             }
+
+            @Override
+            public <S> Void visit(TrimFunction trimFunction, S context) {
+                visitIfPresent(trimFunction.getExpression(), context);
+                visitIfPresent(trimFunction.getFromExpression(), context);
+                return null;
+            }
+
+            @Override
+            public <S> Void visit(TranscodingFunction transcodingFunction, S context) {
+                visitIfPresent(transcodingFunction.getExpression(), context);
+                return null;
+            }
+
+            private <S> void visitIfPresent(Expression expression, S context) {
+                if (expression != null) {
+                    expression.accept(this, context);
+                }
+            }
         }, null);
     }
 }
