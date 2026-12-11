@@ -58,6 +58,23 @@ class StrategyConfigTest {
     }
 
     @Test
+    void configuresTemplatePathsThroughStrategies() {
+        StrategyConfig strategy = new StrategyConfig.Builder().entityBuilder().javaTemplate("/custom/entity.java")
+                .kotlinTemplatePath("/custom/entity.kt").serviceBuilder().serviceTemplate("/custom/service.java")
+                .serviceImplTemplate("/custom/serviceImpl.java").mapperBuilder().mapperTemplate("/custom/mapper.java")
+                .mapperXmlTemplate("/custom/mapper.xml").controllerBuilder().template("/custom/controller.java")
+                .build();
+
+        assertThat(strategy.entity().getJavaTemplate()).isEqualTo("/custom/entity.java");
+        assertThat(strategy.entity().getKotlinTemplate()).isEqualTo("/custom/entity.kt");
+        assertThat(strategy.service().getServiceTemplate()).isEqualTo("/custom/service.java");
+        assertThat(strategy.service().getServiceImplTemplate()).isEqualTo("/custom/serviceImpl.java");
+        assertThat(strategy.mapper().getMapperTemplatePath()).isEqualTo("/custom/mapper.java");
+        assertThat(strategy.mapper().getMapperXmlTemplatePath()).isEqualTo("/custom/mapper.xml");
+        assertThat(strategy.controller().getTemplatePath()).isEqualTo("/custom/controller.java");
+    }
+
+    @Test
     void baseEntity() {
         StrategyConfig strategyConfig = GeneratorBuilder.strategyConfig();
         strategyConfig.entityBuilder().superClass(BaseEntity.class);
@@ -151,7 +168,7 @@ class StrategyConfigTest {
     @Test
     void entityNameConvertTest() {
         TableInfo tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(),
-                TableInfoTest.dataSourceConfig, GeneratorBuilder.strategyConfig(), null, null, null), "t_user");
+                TableInfoTest.dataSourceConfig, GeneratorBuilder.strategyConfig(), null, null), "t_user");
 
         StrategyConfig.Builder strategyConfigBuilder = GeneratorBuilder.strategyConfigBuilder();
         assertThat(strategyConfigBuilder.build().entity().getNameConvert().entityNameConvert(tableInfo))
@@ -197,7 +214,7 @@ class StrategyConfigTest {
         ConfigBuilder configBuilder;
         StrategyConfig.Builder strategyConfigBuilder = GeneratorBuilder.strategyConfigBuilder();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfigBuilder.build(), null, null, null);
+                strategyConfigBuilder.build(), null, null);
         TableField tableField = new TableField(configBuilder, "c_user_name");
         assertThat(strategyConfigBuilder.build().entity().getNameConvert().propertyNameConvert(tableField))
                 .isEqualTo("cUserName");

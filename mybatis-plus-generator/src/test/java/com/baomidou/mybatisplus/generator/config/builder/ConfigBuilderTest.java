@@ -40,7 +40,7 @@ public class ConfigBuilderTest {
         ConfigBuilder configBuilder;
         Map<OutputFile, String> pathInfo;
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), DATA_SOURCE_CONFIG,
-                GeneratorBuilder.strategyConfig(), null, null, null);
+                GeneratorBuilder.strategyConfig(), null, null);
         pathInfo = configBuilder.getPathInfo();
         assertThat(pathInfo).isNotEmpty();
         assertThat(pathInfo).hasSize(7);
@@ -55,7 +55,7 @@ public class ConfigBuilderTest {
         configBuilder = new ConfigBuilder(
                 GeneratorBuilder.packageConfigBuilder()
                         .pathInfo(Collections.singletonMap(OutputFile.entity, "/tmp/code/entity")).build(),
-                DATA_SOURCE_CONFIG, GeneratorBuilder.strategyConfig(), null, null, null);
+                DATA_SOURCE_CONFIG, GeneratorBuilder.strategyConfig(), null, null);
         pathInfo = configBuilder.getPathInfo();
         assertThat(pathInfo).isNotEmpty();
         assertThat(pathInfo).hasSize(7);
@@ -65,7 +65,7 @@ public class ConfigBuilderTest {
     void reusesEmptyTableMetadata() {
         var source = new DataSourceConfig.Builder("jdbc:h2:mem:empty_metadata", "sa", "").build();
         var strategy = new StrategyConfig.Builder().addInclude("missing_table").build();
-        var config = new ConfigBuilder(null, source, strategy, null, null, null);
+        var config = new ConfigBuilder(null, source, strategy, null, null);
 
         assertThat(config.getTableInfoList()).isEmpty();
         assertThat(config.getTableInfoList()).isEmpty();

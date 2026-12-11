@@ -25,7 +25,7 @@ public class TemplateEngineTest {
         VelocityTemplateEngine velocityTemplateEngine = new VelocityTemplateEngine();
         velocityTemplateEngine.setConfigBuilder(configBuilder);
         TableInfo tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(),
-                TableInfoTest.dataSourceConfig, GeneratorBuilder.strategyConfig(), null, null, null), "user");
+                TableInfoTest.dataSourceConfig, GeneratorBuilder.strategyConfig(), null, null), "user");
         tableInfo.processTable();
         Map<String, Object> objectMap = velocityTemplateEngine.getObjectMap(configBuilder, tableInfo);
         assertThat(objectMap.get("enableCache")).isEqualTo(Boolean.FALSE);
@@ -44,6 +44,6 @@ public class TemplateEngineTest {
                         new StrategyConfig.Builder().likeTable(new LikeTable("USER")).entityBuilder()
                                 .enableActiveRecord().idType(IdType.INPUT).mapperBuilder().enableBaseResultMap()
                                 .enableBaseColumnList().build(),
-                        null, GeneratorBuilder.globalConfig(), null));
+                        GeneratorBuilder.globalConfig(), null));
     }
 }

@@ -36,14 +36,6 @@ import java.util.regex.Pattern;
 public class ConfigBuilder {
 
     /**
-     * 模板路径配置信息
-     *
-     * @deprecated 3.5.6
-     */
-    @Deprecated
-    private final TemplateConfig templateConfig;
-
-    /**
      * 数据库表信息
      */
     private List<TableInfo> tableInfoList;
@@ -100,21 +92,21 @@ public class ConfigBuilder {
     private TemplateLoadWay templateLoadWay = TemplateLoadWay.FILE;
 
     /**
-     * 在构造器中处理配置
+     * 在构造器中处理配置，模板路径和禁用开关由策略配置指定。
      *
      * @param packageConfig 包配置
      * @param dataSourceConfig 数据源配置
-     * @param strategyConfig 表配置
-     * @param templateConfig 模板配置
+     * @param strategyConfig 策略配置
      * @param globalConfig 全局配置
+     * @param injectionConfig 注入配置
+     * @since 3.5.20
      */
     public ConfigBuilder(@Nullable PackageConfig packageConfig, @NotNull DataSourceConfig dataSourceConfig,
-            @Nullable StrategyConfig strategyConfig, @Nullable TemplateConfig templateConfig,
-            @Nullable GlobalConfig globalConfig, @Nullable InjectionConfig injectionConfig) {
+            @Nullable StrategyConfig strategyConfig, @Nullable GlobalConfig globalConfig,
+            @Nullable InjectionConfig injectionConfig) {
         this.dataSourceConfig = dataSourceConfig;
         this.strategyConfig = Optional.ofNullable(strategyConfig).orElseGet(GeneratorBuilder::strategyConfig);
         this.globalConfig = Optional.ofNullable(globalConfig).orElseGet(GeneratorBuilder::globalConfig);
-        this.templateConfig = Optional.ofNullable(templateConfig).orElseGet(GeneratorBuilder::templateConfig);
         this.packageConfig = Optional.ofNullable(packageConfig).orElseGet(GeneratorBuilder::packageConfig);
         this.injectionConfig = Optional.ofNullable(injectionConfig).orElseGet(GeneratorBuilder::injectionConfig);
         this.pathInfo.putAll(
@@ -157,18 +149,6 @@ public class ConfigBuilder {
     public ConfigBuilder setInjectionConfig(@NotNull InjectionConfig injectionConfig) {
         this.injectionConfig = injectionConfig;
         return this;
-    }
-
-    /**
-     * 获取模板配置
-     *
-     * @return 模板配置
-     * @deprecated 3.5.6 {@link #strategyConfig}
-     */
-    @NotNull
-    @Deprecated
-    public TemplateConfig getTemplateConfig() {
-        return templateConfig;
     }
 
     @NotNull

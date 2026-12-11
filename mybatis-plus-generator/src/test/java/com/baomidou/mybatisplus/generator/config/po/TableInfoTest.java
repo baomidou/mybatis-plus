@@ -33,20 +33,20 @@ public class TableInfoTest {
         TableInfo tableInfo;
         ConfigBuilder configBuilder;
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, null, null);
+                GeneratorBuilder.strategyConfig(), null, null);
         tableInfo = new TableInfo(configBuilder, "name");
         tableInfo.addField(new TableField(configBuilder, "name").setColumnName("name"));
         assertThat(tableInfo.getFieldNames()).isEqualTo("name");
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, null, null);
+                GeneratorBuilder.strategyConfig(), null, null);
         tableInfo = new TableInfo(configBuilder, "name");
         tableInfo.addField(new TableField(configBuilder, "name").setColumnName("name"));
         tableInfo.addField(new TableField(configBuilder, "age").setColumnName("age"));
         assertThat(tableInfo.getFieldNames()).isEqualTo("name, age");
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, null, null);
+                GeneratorBuilder.strategyConfig(), null, null);
         tableInfo = new TableInfo(configBuilder, "name");
         tableInfo.addField(new TableField(configBuilder, "name").setColumnName("name"));
         tableInfo.addField(new TableField(configBuilder, "age").setColumnName("age"));
@@ -58,7 +58,7 @@ public class TableInfoTest {
     void processTableTest() {
         StrategyConfig strategyConfig = GeneratorBuilder.strategyConfig();
         TableInfo tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null), "user");
+                strategyConfig, GeneratorBuilder.globalConfig(), null), "user");
         tableInfo.processTable();
         assertThat(tableInfo.isConvert()).isFalse();
         assertThat(tableInfo.getMapperName()).isEqualTo("UserMapper");
@@ -72,7 +72,7 @@ public class TableInfoTest {
                 .formatXmlFileName("%sXml").controllerBuilder().formatFileName("%sAction").serviceBuilder()
                 .formatServiceFileName("%sService").formatServiceImplFileName("%sServiceImp");
         tableInfo = new TableInfo(
-                new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null, null, null),
+                new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null, null),
                 "user");
         tableInfo.processTable();
         assertThat(tableInfo.isConvert()).isTrue();
@@ -96,7 +96,7 @@ public class TableInfoTest {
             }
         });
         tableInfo = new TableInfo(
-                new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null, null, null),
+                new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null, null),
                 "user");
         tableInfo.processTable();
         assertThat(tableInfo.isConvert()).isTrue();
@@ -109,13 +109,13 @@ public class TableInfoTest {
         StrategyConfig strategyConfig;
         ConfigBuilder configBuilder;
         tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, null, null), "user");
+                GeneratorBuilder.strategyConfig(), null, null), "user");
         tableInfo.importPackage();
         assertThat(tableInfo.getImportPackages()).hasSize(1);
         assertThat(tableInfo.getImportPackages().contains(Serializable.class.getName())).isTrue();
 
         tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, null, null), "user").setEntityName("userEntity").setConvert();
+                GeneratorBuilder.strategyConfig(), null, null), "user").setEntityName("userEntity").setConvert();
         tableInfo.importPackage();
         assertThat(tableInfo.getImportPackages()).hasSize(2);
         assertThat(tableInfo.getImportPackages().contains(Serializable.class.getName())).isTrue();
@@ -124,7 +124,7 @@ public class TableInfoTest {
         strategyConfig = GeneratorBuilder.strategyConfigBuilder().entityBuilder()
                 .superClass("con.baomihua.demo.SuperEntity").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
-                null, null);
+                null);
         tableInfo = new TableInfo(configBuilder, "user");
         tableInfo.importPackage();
         assertThat(tableInfo.getImportPackages()).hasSize(2);
@@ -132,15 +132,15 @@ public class TableInfoTest {
         assertThat(tableInfo.getImportPackages().contains("con.baomihua.demo.SuperEntity")).isTrue();
 
         tableInfo = new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableActiveRecord().build(), null, null,
-                null), "user");
+                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableActiveRecord().build(), null, null),
+                "user");
         tableInfo.importPackage();
         assertThat(tableInfo.getImportPackages()).hasSize(2);
         assertThat(tableInfo.getImportPackages().contains(Serializable.class.getName())).isTrue();
         assertThat(tableInfo.getImportPackages().contains(Model.class.getName())).isTrue();
 
         strategyConfig = GeneratorBuilder.strategyConfig();
-        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
+        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig,
                 GeneratorBuilder.globalConfig(), null);
         tableInfo = new TableInfo(configBuilder, "user");
         tableInfo.addField(
@@ -153,7 +153,7 @@ public class TableInfoTest {
         assertThat(tableInfo.getImportPackages().contains(IdType.class.getName())).isTrue();
 
         strategyConfig = GeneratorBuilder.strategyConfig();
-        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
+        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig,
                 GeneratorBuilder.globalConfig(), null);
         tableInfo = new TableInfo(configBuilder, "user");
         tableInfo.addField(
@@ -166,7 +166,7 @@ public class TableInfoTest {
 
         strategyConfig = GeneratorBuilder.strategyConfigBuilder().entityBuilder().logicDeleteColumnName("delete_flag")
                 .build();
-        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
+        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig,
                 GeneratorBuilder.globalConfig(), null);
         tableInfo = new TableInfo(configBuilder, "user");
         tableInfo.addField(
@@ -184,7 +184,7 @@ public class TableInfoTest {
 
         strategyConfig = GeneratorBuilder.strategyConfig();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                strategyConfig.entityBuilder().idType(IdType.ASSIGN_ID).build(), null, null, null);
+                strategyConfig.entityBuilder().idType(IdType.ASSIGN_ID).build(), null, null);
         tableInfo = new TableInfo(configBuilder, "user");
         tableInfo.addField(new TableField(configBuilder, "name").setPropertyName("name", DbColumnType.STRING));
         tableInfo.importPackage();
@@ -193,7 +193,7 @@ public class TableInfoTest {
 
         strategyConfig = GeneratorBuilder.strategyConfig();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                strategyConfig.entityBuilder().idType(IdType.ASSIGN_ID).build(), null, null, null);
+                strategyConfig.entityBuilder().idType(IdType.ASSIGN_ID).build(), null, null);
         tableInfo = new TableInfo(configBuilder, "user").setHavePrimaryKey(true);
         tableInfo.addField(
                 new TableField(configBuilder, "u_id").setColumnName("u_id").primaryKey(true)
@@ -206,7 +206,7 @@ public class TableInfoTest {
 
         strategyConfig = GeneratorBuilder.strategyConfig().entityBuilder()
                 .addTableFills(new Column("create_time", FieldFill.DEFAULT)).build();
-        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
+        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig,
                 GeneratorBuilder.globalConfig(), null);
         tableInfo = new TableInfo(configBuilder, "user").setHavePrimaryKey(true);
         tableInfo.addField(
@@ -227,7 +227,7 @@ public class TableInfoTest {
         assertThat(tableInfo.getImportPackages().contains(FieldFill.class.getName())).isTrue();
 
         strategyConfig = GeneratorBuilder.strategyConfigBuilder().entityBuilder().versionColumnName("version").build();
-        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig, null,
+        configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, strategyConfig,
                 GeneratorBuilder.globalConfig(), null);
         tableInfo = new TableInfo(configBuilder, "user").setHavePrimaryKey(true);
         tableInfo.addField(
@@ -246,34 +246,31 @@ public class TableInfoTest {
         ConfigBuilder configBuilder;
         assertThat(
                 new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                        GeneratorBuilder.strategyConfig(), null, null, null), "user").setEntityName("UserEntity")
-                        .isConvert())
+                        GeneratorBuilder.strategyConfig(), null, null), "user").setEntityName("UserEntity").isConvert())
                 .isTrue();
         assertThat(
                 new TableInfo(new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                        GeneratorBuilder.strategyConfig(), null, null, null), "user").setEntityName("User").isConvert())
+                        GeneratorBuilder.strategyConfig(), null, null), "user").setEntityName("User").isConvert())
                 .isFalse();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().enableCapitalMode().build(), null, null, null);
+                GeneratorBuilder.strategyConfigBuilder().enableCapitalMode().build(), null, null);
         assertThat(new TableInfo(configBuilder, "USER").setEntityName("User").isConvert()).isFalse();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().enableCapitalMode().build(), null, null, null);
+                GeneratorBuilder.strategyConfigBuilder().enableCapitalMode().build(), null, null);
         assertThat(new TableInfo(configBuilder, "USER").setEntityName("UserEntity").isConvert()).isTrue();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
                 GeneratorBuilder.strategyConfigBuilder().entityBuilder().naming(NamingStrategy.no_change).build(), null,
-                null, null);
+                null);
         assertThat(new TableInfo(configBuilder, "test_user").setEntityName("TestUser").isConvert()).isTrue();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig,
                 GeneratorBuilder.strategyConfigBuilder().entityBuilder().naming(NamingStrategy.no_change).build(), null,
-                null, null);
+                null);
         assertThat(new TableInfo(configBuilder, "user").setEntityName("User").isConvert()).isFalse();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, GeneratorBuilder
-                .strategyConfigBuilder().entityBuilder().naming(NamingStrategy.underline_to_camel).build(), null, null,
-                null);
+                .strategyConfigBuilder().entityBuilder().naming(NamingStrategy.underline_to_camel).build(), null, null);
         assertThat(new TableInfo(configBuilder, "test_user").setEntityName("TestUser").isConvert()).isTrue();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), dataSourceConfig, GeneratorBuilder
-                .strategyConfigBuilder().entityBuilder().naming(NamingStrategy.underline_to_camel).build(), null, null,
-                null);
+                .strategyConfigBuilder().entityBuilder().naming(NamingStrategy.underline_to_camel).build(), null, null);
         assertThat(new TableInfo(configBuilder, "TEST_USER").setEntityName("TestUser").isConvert()).isTrue();
     }
 }

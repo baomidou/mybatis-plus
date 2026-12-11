@@ -59,13 +59,6 @@ public class AutoGenerator {
      */
     private PackageConfig packageInfo;
     /**
-     * 模板 相关配置
-     * 
-     * @deprecated 3.5.6 {@link #strategy}
-     */
-    @Deprecated
-    private TemplateConfig template;
-    /**
      * 全局 相关配置
      */
     private GlobalConfig globalConfig;
@@ -122,20 +115,6 @@ public class AutoGenerator {
     }
 
     /**
-     * 指定模板配置
-     *
-     * @param templateConfig 模板配置
-     * @return this
-     * @deprecated 3.5.6 {@link #strategy(StrategyConfig)}
-     * @since 3.5.0
-     */
-    @Deprecated
-    public AutoGenerator template(@NotNull TemplateConfig templateConfig) {
-        this.template = templateConfig;
-        return this;
-    }
-
-    /**
      * 指定全局配置
      *
      * @param globalConfig 全局配置
@@ -175,7 +154,7 @@ public class AutoGenerator {
         logger.debug("==========================Ready to generate the file...==========================");
         // 初始化配置
         if (null == config) {
-            config = new ConfigBuilder(packageInfo, dataSource, strategy, template, globalConfig, injection);
+            config = new ConfigBuilder(packageInfo, dataSource, strategy, globalConfig, injection);
         }
         if (null == templateEngine) {
             // 为了兼容之前逻辑，采用 Velocity 引擎 【 默认 】

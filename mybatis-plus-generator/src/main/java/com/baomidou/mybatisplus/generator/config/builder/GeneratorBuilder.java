@@ -80,17 +80,6 @@ public class GeneratorBuilder {
     }
 
     /**
-     * 模板路径配置项
-     *
-     * @return TemplateConfig
-     * @deprecated 3.5.6 {@link #strategyConfig()}
-     */
-    @Deprecated
-    public static TemplateConfig templateConfig() {
-        return new TemplateConfig.Builder().build();
-    }
-
-    /**
      * 注入配置项
      *
      * @return InjectionConfig

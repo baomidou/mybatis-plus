@@ -93,7 +93,7 @@ class DefaultQueryTest {
         when(metadata.getIndexInfo(eq("test"), eq("public"), anyString(), eq(false), eq(true)))
                 .thenAnswer(invocation -> mock(ResultSet.class));
         DataSourceConfig config = new DataSourceConfig.Builder(dataSource).schema("public").build();
-        ConfigBuilder builder = new ConfigBuilder(null, config, strategy.build(), null, null, null);
+        ConfigBuilder builder = new ConfigBuilder(null, config, strategy.build(), null, null);
         return builder.getTableInfoList().stream().map(TableInfo::getName).collect(Collectors.toList());
     }
 

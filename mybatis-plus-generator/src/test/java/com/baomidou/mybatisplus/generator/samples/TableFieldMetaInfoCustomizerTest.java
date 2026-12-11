@@ -54,8 +54,7 @@ class TableFieldMetaInfoCustomizerTest extends BaseGeneratorSample {
                     }
                 }).build();
         GlobalConfig globalConfig = globalConfig().build();
-        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, null, globalConfig,
-                null);
+        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, globalConfig, null);
 
         TableField field = findField(configBuilder.getTableInfoList(), "t_simple", "name");
 
@@ -76,7 +75,7 @@ class TableFieldMetaInfoCustomizerTest extends BaseGeneratorSample {
                         tableField.setColumnType(DbColumnType.OBJECT);
                     }
                 }).build();
-        ConfigBuilder configBuilder = new ConfigBuilder(null, SQL_QUERY_DATA_SOURCE_CONFIG, strategyConfig, null,
+        ConfigBuilder configBuilder = new ConfigBuilder(null, SQL_QUERY_DATA_SOURCE_CONFIG, strategyConfig,
                 globalConfig().build(), null);
 
         TableField field = findField(configBuilder.getTableInfoList(), "t_simple", "name");
@@ -95,7 +94,7 @@ class TableFieldMetaInfoCustomizerTest extends BaseGeneratorSample {
                         tableField.setColumnType(DbColumnType.BOOLEAN);
                     }
                 }).build();
-        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, null,
+        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig,
                 globalConfig().build(), null);
 
         TableField field = findField(configBuilder.getTableInfoList(), "t_simple", "is_ok");
@@ -115,7 +114,7 @@ class TableFieldMetaInfoCustomizerTest extends BaseGeneratorSample {
                         tableField.setColumnType(DbColumnType.BYTE_ARRAY);
                     }
                 }).build();
-        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, null,
+        ConfigBuilder configBuilder = new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig,
                 globalConfig().build(), null);
 
         assertThat(findField(configBuilder.getTableInfoList(), "t_simple", "name").getColumnType())
@@ -165,7 +164,7 @@ class TableFieldMetaInfoCustomizerTest extends BaseGeneratorSample {
         GlobalConfig globalConfig = globalConfig().disableOpenDir().outputDir(outputDir.toString()).build();
 
         AutoGenerator generator = new AutoGenerator(DATA_SOURCE_CONFIG);
-        generator.config(new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, null, globalConfig, null));
+        generator.config(new ConfigBuilder(null, DATA_SOURCE_CONFIG, strategyConfig, globalConfig, null));
         generator.execute();
 
         String entity = Files.readString(outputDir.resolve("com/baomidou/entity/Simple.java"));

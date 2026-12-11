@@ -22,7 +22,7 @@ public class TableFieldTest {
     @Test
     void shouldConvertBuiltInKotlinPropertyTypes() {
         ConfigBuilder config = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, GeneratorBuilder.globalConfig(), null);
+                GeneratorBuilder.strategyConfig(), GeneratorBuilder.globalConfig(), null);
         TableField field = new TableField(config, "value");
         assertThat(field.setColumnType(DbColumnType.INTEGER).getKotlinPropertyType()).isEqualTo("Int");
         assertThat(field.setColumnType(DbColumnType.BASE_SHORT).getKotlinPropertyType()).isEqualTo("Short");
@@ -34,7 +34,7 @@ public class TableFieldTest {
         ConfigBuilder configBuilder;
         TableField tableField;
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, GeneratorBuilder.globalConfig(), null);
+                GeneratorBuilder.strategyConfig(), GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "desc").setColumnName("desc").setPropertyName("desc", DbColumnType.STRING)
                         .isConvert())
@@ -57,7 +57,7 @@ public class TableFieldTest {
                 .isTrue();
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableTableFieldAnnotation().build(), null,
+                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableTableFieldAnnotation().build(),
                 GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "name").setColumnName("name").setPropertyName("name", DbColumnType.STRING)
@@ -69,7 +69,7 @@ public class TableFieldTest {
                 .isTrue();
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableChainModel().build(), null,
+                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableChainModel().build(),
                 GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "NAME").setColumnName("NAME").setPropertyName("name", DbColumnType.STRING)
@@ -87,7 +87,7 @@ public class TableFieldTest {
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
                 GeneratorBuilder.strategyConfigBuilder().entityBuilder().columnNaming(NamingStrategy.underline_to_camel)
                         .build(),
-                null, GeneratorBuilder.globalConfig(), null);
+                GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "user_name").setColumnName("user_name")
                         .setPropertyName("userName", DbColumnType.STRING).isConvert())
@@ -99,7 +99,7 @@ public class TableFieldTest {
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
                 GeneratorBuilder.strategyConfigBuilder().entityBuilder().columnNaming(NamingStrategy.no_change).build(),
-                null, GeneratorBuilder.globalConfig(), null);
+                GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "user_name").setColumnName("user_name")
                         .setPropertyName("userName", DbColumnType.STRING).isConvert())
@@ -114,7 +114,7 @@ public class TableFieldTest {
                 .isFalse();
 
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableRemoveIsPrefix().build(), null,
+                GeneratorBuilder.strategyConfigBuilder().entityBuilder().enableRemoveIsPrefix().build(),
                 GeneratorBuilder.globalConfig(), null);
         tableField = new TableField(configBuilder, "delete").setColumnName("delete")
                 .setPropertyName("delete", DbColumnType.BOOLEAN);
@@ -140,7 +140,7 @@ public class TableFieldTest {
         StrategyConfig strategyConfig;
         strategyConfig = new StrategyConfig.Builder().entityBuilder().versionColumnName("c_version").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "version").setPropertyName("version", DbColumnType.LONG).isVersionField())
                 .isFalse();
@@ -158,7 +158,7 @@ public class TableFieldTest {
 
         strategyConfig = new StrategyConfig.Builder().entityBuilder().versionPropertyName("version").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "version").setPropertyName("version", DbColumnType.LONG).isVersionField())
                 .isTrue();
@@ -181,7 +181,7 @@ public class TableFieldTest {
         StrategyConfig strategyConfig;
         strategyConfig = new StrategyConfig.Builder().entityBuilder().logicDeleteColumnName("delete").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "DELETE").setPropertyName("delete", DbColumnType.BOOLEAN)
                         .isLogicDeleteField())
@@ -193,7 +193,7 @@ public class TableFieldTest {
 
         strategyConfig = new StrategyConfig.Builder().entityBuilder().logicDeletePropertyName("delete").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "IS_DELETE").setPropertyName("delete", DbColumnType.BOOLEAN)
                         .isLogicDeleteField())
@@ -210,7 +210,7 @@ public class TableFieldTest {
         strategyConfig = new StrategyConfig.Builder().entityBuilder().enableRemoveIsPrefix()
                 .logicDeletePropertyName("delete").build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "IS_DELETE").setPropertyName("delete", DbColumnType.BOOLEAN)
                         .isLogicDeleteField())
@@ -240,7 +240,7 @@ public class TableFieldTest {
                         new Column("create_user"))
                 .build();
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                strategyConfig, null, GeneratorBuilder.globalConfig(), null);
+                strategyConfig, GeneratorBuilder.globalConfig(), null);
         assertThat(new TableField(configBuilder, "create_time").getFill()).isNotNull();
         assertThat(new TableField(configBuilder, "update_time").getFill()).isNotNull();
         assertThat(new TableField(configBuilder, "name").getFill()).isNull();
@@ -262,7 +262,7 @@ public class TableFieldTest {
     void shouldSetConvertFlagWhenPropertyNameDiffersFromColumnName() {
         ConfigBuilder configBuilder;
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfig(), null, GeneratorBuilder.globalConfig(), null);
+                GeneratorBuilder.strategyConfig(), GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "id").primaryKey(true).setPropertyName("id", DbColumnType.LONG)
                         .isConvert())
@@ -289,7 +289,7 @@ public class TableFieldTest {
                 .isTrue();
         // 开启tableFieldAnnotationEnable
         configBuilder = new ConfigBuilder(GeneratorBuilder.packageConfig(), TableInfoTest.dataSourceConfig,
-                GeneratorBuilder.strategyConfig().entityBuilder().enableTableFieldAnnotation().build(), null,
+                GeneratorBuilder.strategyConfig().entityBuilder().enableTableFieldAnnotation().build(),
                 GeneratorBuilder.globalConfig(), null);
         assertThat(
                 new TableField(configBuilder, "id").primaryKey(true).setPropertyName("id", DbColumnType.LONG)
