@@ -76,6 +76,23 @@ public final class JsqlParserAdapter {
             public void visit(Function function) {
                 functionConsumer.accept(function);
             }
+
+            @Override
+            public void visit(TrimFunction trimFunction) {
+                visitIfPresent(trimFunction.getExpression());
+                visitIfPresent(trimFunction.getFromExpression());
+            }
+
+            @Override
+            public void visit(TranscodingFunction transcodingFunction) {
+                visitIfPresent(transcodingFunction.getExpression());
+            }
+
+            private void visitIfPresent(Expression expression) {
+                if (expression != null) {
+                    expression.accept(this);
+                }
+            }
         });
     }
 }
