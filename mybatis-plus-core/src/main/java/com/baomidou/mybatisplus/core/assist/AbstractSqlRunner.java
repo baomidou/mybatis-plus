@@ -43,10 +43,7 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
      * @since 3.5.12
      */
     private static final GenericTokenParser DEFAULT_TOKEN_PARSER = new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE,
-            content -> {
-                checkPlaceholderWhitespace(content);
-                return HASH_LEFT_BRACE + content + RIGHT_BRACE;
-            });
+            content -> HASH_LEFT_BRACE + content + RIGHT_BRACE);
 
     /** 无绑定参数时保留花括号，并沿用 GenericTokenParser 对转义括号的处理。 */
     private static final GenericTokenParser LITERAL_TOKEN_PARSER = new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE,
@@ -58,8 +55,6 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
      * @since 3.5.12
      */
     private static final Pattern INDEX_PATTERN = Pattern.compile("^\\d+$");
-
-    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s", Pattern.UNICODE_CHARACTER_CLASS);
 
     /**
      * 第一个值参数key
@@ -74,14 +69,13 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
      * <li>按位置绑定参数，使用从 0 开始的编号，例如 {@code {0}}。只有一个 List 或数组参数时，编号指向其中的元素。</li>
      * <li>按名称绑定单个 Map 或 JavaBean 参数，使用键或属性路径，例如 {@code {name}}、{@code {user.name}}。</li>
      * <li>在编号或属性路径后用逗号追加 MyBatis 参数选项，例如 {@code {0,jdbcType=VARCHAR}}、
-     * {@code {name,jdbcType=VARCHAR,javaType=string}}。绑定占位符内不能有空白字符。</li>
+     * {@code {name,jdbcType=VARCHAR,javaType=string}}。</li>
      * <li>使用 {@code \{name}} 保留字面量 {@code {name}}。无绑定参数时保留 SQL 中的花括号。</li>
      * </ul>
      *
      * @param sql 原始sql
      * @param args 参数
      * @return 执行语句 (带参数占位符)
-     * @throws IllegalArgumentException 绑定占位符内含有空白字符
      * @since 3.5.12
      */
     protected String parse(String sql, Object... args) {
@@ -92,7 +86,6 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
             Object arg = args[0];
             boolean indexed = arg instanceof Collection || arg.getClass().isArray();
             return new GenericTokenParser(LEFT_BRACE, RIGHT_BRACE, content -> {
-                checkPlaceholderWhitespace(content);
                 int optionsStart = content.indexOf(',');
                 if (optionsStart < 0) {
                     optionsStart = content.length();
@@ -109,12 +102,6 @@ public abstract class AbstractSqlRunner implements ISqlRunner {
             }).parse(sql);
         }
         return DEFAULT_TOKEN_PARSER.parse(sql);
-    }
-
-    private static void checkPlaceholderWhitespace(String content) {
-        if (WHITESPACE_PATTERN.matcher(content).find()) {
-            throw new IllegalArgumentException("SqlRunner placeholder must not contain whitespace: {" + content + "}");
-        }
     }
 
     /**

@@ -65,7 +65,8 @@ class MybatisParameterHandlerTest {
         Configuration configuration = new MybatisConfiguration();
         BoundSql boundSql = mock(BoundSql.class);
         StaticSqlSource staticSqlSource = mock(StaticSqlSource.class);
-        GlobalConfigUtils.getGlobalConfig(configuration).setIdentifierGenerator(new DefaultIdentifierGenerator())
+        GlobalConfigUtils.getGlobalConfig(configuration)
+                .setIdentifierGenerator(DefaultIdentifierGenerator.getInstance())
                 .setMetaObjectHandler(new MetaObjectHandler() {
 
                     @Override

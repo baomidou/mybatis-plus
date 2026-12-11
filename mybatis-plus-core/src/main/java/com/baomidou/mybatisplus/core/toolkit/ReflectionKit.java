@@ -22,6 +22,7 @@ import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.security.AccessController;
+import java.security.PrivilegedAction;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -46,47 +47,19 @@ public final class ReflectionKit {
     private static final Map<Class<?>, List<Field>> CLASS_FIELD_CACHE = new ConcurrentHashMap<>();
 
     /**
-     * @deprecated 3.5.1
+     * 基本类型到包装类型的映射
      */
-    @Deprecated
-    private static final Map<Class<?>, Class<?>> PRIMITIVE_WRAPPER_TYPE_MAP = new IdentityHashMap<>(8);
-
     private static final Map<Class<?>, Class<?>> PRIMITIVE_TYPE_TO_WRAPPER_MAP = new IdentityHashMap<>(8);
 
     static {
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Boolean.class, boolean.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Byte.class, byte.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Character.class, char.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Double.class, double.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Float.class, float.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Integer.class, int.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Long.class, long.class);
-        PRIMITIVE_WRAPPER_TYPE_MAP.put(Short.class, short.class);
-        for (Map.Entry<Class<?>, Class<?>> entry : PRIMITIVE_WRAPPER_TYPE_MAP.entrySet()) {
-            PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(entry.getValue(), entry.getKey());
-        }
-    }
-
-    /**
-     * 获取字段值
-     *
-     * @param entity 实体
-     * @param fieldName 字段名称
-     * @return 属性值
-     * @deprecated 3.5.4
-     */
-    @Deprecated
-    public static Object getFieldValue(Object entity, String fieldName) {
-        Class<?> cls = entity.getClass();
-        Map<String, Field> fieldMaps = getFieldMap(cls);
-        try {
-            Field field = fieldMaps.get(fieldName);
-            Assert.notNull(field, "Error: NoSuchField in %s for %s.  Cause:", cls.getSimpleName(), fieldName);
-            field.setAccessible(true);
-            return field.get(entity);
-        } catch (ReflectiveOperationException e) {
-            throw ExceptionUtils.mpe("Error: Cannot read field in %s.  Cause:", e, cls.getSimpleName());
-        }
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(boolean.class, Boolean.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(byte.class, Byte.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(char.class, Character.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(double.class, Double.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(float.class, Float.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(int.class, Integer.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(long.class, Long.class);
+        PRIMITIVE_TYPE_TO_WRAPPER_MAP.put(short.class, Short.class);
     }
 
     /**
@@ -176,34 +149,22 @@ public final class ReflectionKit {
         return fieldMap;
     }
 
-    /**
-     * 判断是否为基本类型或基本包装类型
-     *
-     * @param clazz class
-     * @return 是否基本类型或基本包装类型
-     * @deprecated 3.5.1
-     */
-    @Deprecated
-    public static boolean isPrimitiveOrWrapper(Class<?> clazz) {
-        Assert.notNull(clazz, "Class must not be null");
-        return (clazz.isPrimitive() || PRIMITIVE_WRAPPER_TYPE_MAP.containsKey(clazz));
-    }
-
     public static Class<?> resolvePrimitiveIfNecessary(Class<?> clazz) {
         return (clazz.isPrimitive() && clazz != void.class ? PRIMITIVE_TYPE_TO_WRAPPER_MAP.get(clazz) : clazz);
     }
 
     /**
-     * 设置可访问对象的可访问权限为 true
+     * 设置反射对象为可访问。
      *
-     * @param object 可访问的对象
-     * @param <T> 类型
-     * @return 返回设置后的对象
-     * @deprecated 3.5.4 {@link java.security.AccessController}
+     * @param object 反射对象
+     * @param <T> 反射对象类型
+     * @return 设置后的反射对象
      */
-    @Deprecated
     public static <T extends AccessibleObject> T setAccessible(T object) {
-        return AccessController.doPrivileged(new SetAccessibleAction<>(object));
+        return AccessController.doPrivileged((PrivilegedAction<T>) () -> {
+            object.setAccessible(true);
+            return object;
+        });
     }
 
 }

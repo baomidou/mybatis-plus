@@ -52,50 +52,6 @@ class ReflectionKitTest {
 
     }
 
-    @Data
-    private static class EntityByLombok {
-
-        private Long id;
-
-        private String pId;
-
-        private String parentId;
-
-    }
-
-    private static class Entity {
-
-        private Long id;
-
-        private String pId;
-
-        private String parentId;
-
-        public Long getId() {
-            return id;
-        }
-
-        public void setId(Long id) {
-            this.id = id;
-        }
-
-        public String getpId() {
-            return pId;
-        }
-
-        public void setpId(String pId) {
-            this.pId = pId;
-        }
-
-        public String getParentId() {
-            return parentId;
-        }
-
-        public void setParentId(String parentId) {
-            this.parentId = parentId;
-        }
-    }
-
     @Test
     void shouldGetAllFieldsIncludingInherited() {
         List<Field> fieldList = ReflectionKit.getFieldList(C.class);
@@ -109,28 +65,6 @@ class ReflectionKitTest {
         assertThat(fieldMap.get("sex")).isEqualTo(C.class.getDeclaredField("sex"));
         assertThat(fieldMap.get("age")).isEqualTo(B.class.getDeclaredField("age"));
         assertThat(fieldMap.get("name")).isEqualTo(A.class.getDeclaredField("name"));
-    }
-
-    @Test
-    void shouldGetFieldValueFromVariousEntityStyles() {
-        C c = new C();
-        c.setSex("女");
-        c.setName("妹纸");
-        c.setAge(18);
-        assertThat(ReflectionKit.getFieldValue(c, "sex")).isEqualTo(c.getSex());
-        assertThat(ReflectionKit.getFieldValue(c, "age")).isEqualTo(c.getAge());
-
-        EntityByLombok entityByLombok = new EntityByLombok();
-        entityByLombok.setPId("6666");
-        entityByLombok.setParentId("123");
-        assertThat(ReflectionKit.getFieldValue(entityByLombok, "pId")).isEqualTo(entityByLombok.getPId());
-        assertThat(ReflectionKit.getFieldValue(entityByLombok, "parentId")).isEqualTo(entityByLombok.getParentId());
-
-        Entity entity = new Entity();
-        entity.setpId("6666");
-        entity.setParentId("123");
-        assertThat(ReflectionKit.getFieldValue(entity, "parentId")).isEqualTo(entity.getParentId());
-        assertThat(ReflectionKit.getFieldValue(entity, "pId")).isEqualTo(entity.getpId());
     }
 
     @Test

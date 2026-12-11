@@ -1,5 +1,15 @@
 ﻿# CHANGELOG
 
+## [未发布]
+
+- feat: 新增 `InnerInterceptor.beforeQueryCursor`，支持自定义游标查询拦截。
+- refactor: 数据权限处理器改用三参数 `DataPermissionHandler.getSqlSegment(...)`，旧两参数实现需迁移。
+- refactor: 移除部分 Wrapper、默认 ID 生成器和反射工具的历史 API。
+- fix: 修复游标、分页和复杂 SQL 中的租户、数据权限及动态表名问题。
+- fix: 补齐防全表更新和删除的拦截，以及 `UpdateWrapper` 的 `SET` 列名校验。
+- fix: 修复 `SqlRunner` 占位符绑定。批量更新传入空集合时返回 `false`。
+- fix: 修复 Kotlin getter 引用的列名解析，改善多种数据库的代码生成。
+
 ## [v3.5.19] 2026.11.30
 - refactor: 移除部分 3.5.x 已弃用 API，例如 `BaseMapper.deleteBatchIds`，请改用 `deleteByIds`。直接依赖 `mybatis-plus-jsqlparser-common` 的项目需改用对应的 JSqlParser 适配模块。
 - refactor: 弃用 Kotlin 专用 Wrapper 及 `Db` 的 Kotlin 链式入口，迁移至对应的 Lambda Wrapper 和链式 API。

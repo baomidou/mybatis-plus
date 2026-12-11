@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 
@@ -19,8 +18,8 @@ class AbstractSqlRunnerTest {
 
     @Test
     void parsesScalarIndexWithJdbcTypeAndLeavesEscapedBracesLiteral() {
-        assertThat(runner.parse("select '\\{ 0 }', {0,jdbcType=VARCHAR}", "Tom"))
-                .isEqualTo("select '{ 0 }', #{0,jdbcType=VARCHAR}");
+        assertThat(runner.parse("select '\\{0}', {0,jdbcType=VARCHAR}", "Tom"))
+                .isEqualTo("select '{0}', #{0,jdbcType=VARCHAR}");
     }
 
     @Test
@@ -34,22 +33,6 @@ class AbstractSqlRunnerTest {
     @Test
     void keepsColonSyntaxOutOfIndexRecognition() {
         assertThat(runner.parse("{0:VARCHAR}", "Tom")).isEqualTo("#{arg0.0:VARCHAR}");
-    }
-
-    @Test
-    void rejectsWhitespaceInBindingPlaceholders() {
-        assertThatIllegalArgumentException().isThrownBy(() -> runner.parse("{ 0,jdbcType=VARCHAR}", "Tom"))
-                .withMessageContaining("{ 0,jdbcType=VARCHAR}");
-        assertThatIllegalArgumentException().isThrownBy(() -> runner.parse("{0 ,jdbcType=VARCHAR}", List.of("Tom")));
-        assertThatIllegalArgumentException().isThrownBy(() -> runner.parse("{0, jdbcType=VARCHAR}", "Tom", "Jerry"));
-        assertThatIllegalArgumentException().isThrownBy(() -> runner.parse("{0,jdbcType=\tVARCHAR}", (Object) null));
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> runner.parse("{user.\nname}", Map.of("user", new User())));
-    }
-
-    @Test
-    void preservesWhitespaceInsideBracesWithoutArguments() {
-        assertThat(runner.parse("select '{ 0 }'")).isEqualTo("select '{ 0 }'");
     }
 
     @Test

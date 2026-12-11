@@ -100,14 +100,18 @@ public interface IPage<T> extends Serializable {
     }
 
     /**
-     * 内部什么也不干
+     * 设置总页数，内部什么也不干。
      * <p>
-     * 只是为了 json 反序列化时不报错
+     * 该方法唯一的作用是让分页对象从 JSON 反序列化时不报错：{@link #getPages()} 是由 {@link #getTotal()} 和 {@link #getSize()} 计算出来的，没有对应的实例字段，
+     * 因此反序列化带 {@code pages} 属性的 JSON 时需要通过这个 setter 吸收该属性。
      * </p>
-     * 
-     * @deprecated 3.5.8
+     * <p>
+     * 不要用它设置页数，页数不受外部控制，只随 total 与 size 变化。
+     * </p>
+     *
+     * @param pages 总页数，会被忽略
+     * @return this
      */
-    @Deprecated
     default IPage<T> setPages(long pages) {
         // to do nothing
         return this;

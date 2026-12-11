@@ -32,17 +32,6 @@ public class DefaultIdentifierGenerator implements IdentifierGenerator {
     private final Sequence sequence;
 
     /**
-     * 使用本机网卡信息推导机器标识, 同一 JVM 内机器标识相同的生成器共享同一个序列
-     *
-     * @see #getInstance()
-     * @deprecated 3.5.3.2 共享默认单例
-     */
-    @Deprecated
-    public DefaultIdentifierGenerator() {
-        this.sequence = Sequence.getSharedInstance((InetAddress) null);
-    }
-
-    /**
      * 使用指定的网卡信息推导机器标识, 同一 JVM 内机器标识相同的生成器共享同一个序列
      *
      * @param inetAddress IP 地址
@@ -98,7 +87,7 @@ public class DefaultIdentifierGenerator implements IdentifierGenerator {
 
     private static class DefaultInstance {
 
-        public static final DefaultIdentifierGenerator INSTANCE = new DefaultIdentifierGenerator();
+        public static final DefaultIdentifierGenerator INSTANCE = new DefaultIdentifierGenerator((InetAddress) null);
 
     }
 

@@ -93,53 +93,37 @@ public abstract class Wrapper<T> implements ISqlSegment {
     }
 
     /**
-     * 查询条件为空(包含entity)
+     * 判断查询条件是否为空（包含实体条件）。 OGNL 属性 {@code emptyOfWhere} 按 JavaBean 规则解析到此方法。
      */
     public boolean isEmptyOfWhere() {
         return isEmptyOfNormal() && isEmptyOfEntity();
     }
 
     /**
-     * 查询条件不为空(包含entity)
+     * 判断查询条件是否非空（包含实体条件）。 OGNL 属性 {@code nonEmptyOfWhere} 按 JavaBean 规则解析到此方法。
      */
     public boolean isNonEmptyOfWhere() {
         return !isEmptyOfWhere();
     }
 
     /**
-     * @deprecated 3.5.3.2
-     */
-    @Deprecated
-    public boolean nonEmptyOfWhere() {
-        return isNonEmptyOfWhere();
-    }
-
-    /**
-     * 查询条件为空(不包含entity)
+     * 判断查询条件是否为空（不包含实体条件）。 OGNL 属性 {@code emptyOfNormal} 按 JavaBean 规则解析到此方法。
      */
     public boolean isEmptyOfNormal() {
         return CollectionUtils.isEmpty(getExpression().getNormal());
     }
 
     /**
-     * 查询条件为空(不包含entity)
+     * 判断查询条件是否非空（不包含实体条件）。 OGNL 属性 {@code nonEmptyOfNormal} 按 JavaBean 规则解析到此方法。
      */
     public boolean isNonEmptyOfNormal() {
         return !isEmptyOfNormal();
     }
 
     /**
-     * @deprecated 3.5.3.2
-     */
-    @Deprecated
-    public boolean nonEmptyOfNormal() {
-        return isNonEmptyOfNormal();
-    }
-
-    /**
-     * 深层实体判断属性
+     * 判断实体是否提供查询条件。 OGNL 属性 {@code nonEmptyOfEntity} 按 JavaBean 规则解析到此方法。
      *
-     * @return true 不为空
+     * @return 存在符合查询策略的实体字段或非空主键时返回 {@code true}
      */
     public boolean isNonEmptyOfEntity() {
         T entity = getEntity();
@@ -156,14 +140,6 @@ public abstract class Wrapper<T> implements ISqlSegment {
         return StringUtils.isNotBlank(tableInfo.getKeyProperty())
                 ? Objects.nonNull(tableInfo.getPropertyValue(entity, tableInfo.getKeyProperty()))
                 : false;
-    }
-
-    /**
-     * @deprecated 3.5.3.2
-     */
-    @Deprecated
-    public boolean nonEmptyOfEntity() {
-        return isNonEmptyOfEntity();
     }
 
     /**
@@ -185,9 +161,9 @@ public abstract class Wrapper<T> implements ISqlSegment {
     }
 
     /**
-     * 深层实体判断属性
+     * 判断实体是否未提供查询条件。 OGNL 属性 {@code emptyOfEntity} 按 JavaBean 规则解析到此方法。
      *
-     * @return true 为空
+     * @return 没有符合查询策略的实体字段且没有非空主键时返回 {@code true}
      */
     public boolean isEmptyOfEntity() {
         return !isNonEmptyOfEntity();

@@ -84,21 +84,13 @@ public interface Constants extends StringPool, Serializable {
      */
     String WRAPPER_EMPTYOFNORMAL = WRAPPER_DOT + "emptyOfNormal";
     /**
-     * wrapper 类的属性 nonEmptyOfNormal
+     * wrapper 类的判断属性 nonEmptyOfNormal，OGNL 属性名由 {@code Wrapper#isNonEmptyOfNormal()} 解析
      */
     String WRAPPER_NONEMPTYOFNORMAL = WRAPPER_DOT + "nonEmptyOfNormal";
-    /**
-     * wrapper 类的属性 nonEmptyOfEntity
-     */
-    String WRAPPER_NONEMPTYOFENTITY = WRAPPER_DOT + "nonEmptyOfEntity";
     /**
      * wrapper 类的属性 emptyOfWhere
      */
     String WRAPPER_EMPTYOFWHERE = WRAPPER_DOT + "emptyOfWhere";
-    /**
-     * wrapper 类的判断属性 nonEmptyOfWhere
-     */
-    String WRAPPER_NONEMPTYOFWHERE = WRAPPER_DOT + "nonEmptyOfWhere";
     /**
      * wrapper 类的属性 entity 带后缀 ==> .
      */
