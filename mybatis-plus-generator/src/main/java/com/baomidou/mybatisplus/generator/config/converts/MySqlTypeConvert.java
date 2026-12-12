@@ -60,7 +60,26 @@ public class MySqlTypeConvert implements ITypeConvert {
      */
     @Override
     public IColumnType processTypeConvert(@NotNull GlobalConfig config, @NotNull String fieldType) {
-        return TypeConverts.use(fieldType).test(contains("point").then(BYTE_ARRAY))
+        int args = fieldType.indexOf('(');
+        String typeName = (args < 0 ? fieldType : fieldType.substring(0, args)).trim().toLowerCase(Locale.ROOT);
+        switch (typeName) {
+            case "enum" :
+            case "set" :
+                return STRING;
+            case "geometry" :
+            case "point" :
+            case "linestring" :
+            case "polygon" :
+            case "multipoint" :
+            case "multilinestring" :
+            case "multipolygon" :
+            case "geometrycollection" :
+            case "geomcollection" :
+                return BYTE_ARRAY;
+            default :
+                break;
+        }
+        return TypeConverts.use(fieldType)
                 .test(Branch.of(MySqlTypeConvert::isUnsignedInteger, MySqlTypeConvert::unsignedIntegerColumnType))
                 .test(containsAny("char", "text", "json", "enum").then(STRING)).test(contains("bigint").then(LONG))
                 .test(containsAny("tinyint(1)", "bit(1)").then(BOOLEAN)).test(contains("bit").then(BYTE))
