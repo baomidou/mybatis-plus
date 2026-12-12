@@ -16,9 +16,6 @@
 package com.baomidou.mybatisplus.core.toolkit;
 
 import java.sql.Timestamp;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -73,12 +70,25 @@ public class SystemClock {
     }
 
     private void scheduleClockUpdating() {
-        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
-            Thread thread = new Thread(runnable, "System Clock");
-            thread.setDaemon(true);
-            return thread;
-        });
-        scheduler.scheduleAtFixedRate(() -> now.set(System.currentTimeMillis()), period, period, TimeUnit.MILLISECONDS);
+        // Do not use a ScheduledThreadPoolExecutor here: with a 1ms period its
+        // DelayedWorkQueue waits with sub-millisecond parkNanos calls, which do
+        // not actually block on some JVMs (e.g. OpenJ9 21.0.9) and degrade into
+        // a busy loop that saturates one CPU core. A plain daemon thread that
+        // sleeps for the whole period between updates avoids that path while
+        // keeping the same cached-time semantics.
+        Thread thread = new Thread(() -> {
+            while (true) {
+                try {
+                    Thread.sleep(period);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                now.set(System.currentTimeMillis());
+            }
+        }, "System Clock");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private long currentTimeMillis() {

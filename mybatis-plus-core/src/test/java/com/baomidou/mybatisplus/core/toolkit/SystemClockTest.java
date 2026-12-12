@@ -50,4 +50,23 @@ class SystemClockTest {
         assertThat(Duration.between(Instant.ofEpochMilli(parsed), Instant.now()).abs().toMillis())
                 .isLessThan(TOLERANCE_MILLIS);
     }
+
+    @Test
+    void nowAdvancesWithSystemTime() throws InterruptedException {
+        long first = SystemClock.now();
+        Thread.sleep(50);
+        long second = SystemClock.now();
+        assertThat(second).isGreaterThan(first);
+        assertThat(Math.abs(second - System.currentTimeMillis())).isLessThan(TOLERANCE_MILLIS);
+    }
+
+    @Test
+    void clockThreadIsDaemon() {
+        SystemClock.now();
+        Thread clockThread = Thread.getAllStackTraces().keySet().stream()
+            .filter(thread -> "System Clock".equals(thread.getName()))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("System Clock thread not found"));
+        assertThat(clockThread.isDaemon()).isTrue();
+    }
 }
