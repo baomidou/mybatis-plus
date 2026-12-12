@@ -681,4 +681,23 @@ public class H2CodeGeneratorTest extends BaseGeneratorSample {
         assertThat(Files.readString(dtoDir.resolve("TSimpleDTO.java"), StandardCharsets.UTF_8)).contains("测试注入 118");
         assertThat(voDir.resolve("TSimpleVO.java")).exists();
     }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void generatesOneMethodForEquivalentIndexes(boolean lambda) throws SQLException, IOException {
+        var source = new DataSourceConfig.Builder("jdbc:h2:mem:duplicate_index_" + lambda + ";DATABASE_TO_LOWER=TRUE",
+                "sa", "").build();
+        try (var connection = source.getConn(); var ddl = connection.createStatement()) {
+            ddl.execute("CREATE TABLE account (id INT PRIMARY KEY, email VARCHAR(60))");
+            ddl.execute("CREATE INDEX idx_email ON account(email)");
+            ddl.execute("CREATE UNIQUE INDEX uq_email ON account(email)");
+            var strategy = new StrategyConfig.Builder().addInclude("account");
+            strategy.mapperBuilder().generateMapperMethodHandler(
+                    lambda ? new DefaultGenerateMapperLambdaMethodHandler() : new DefaultGenerateMapperMethodHandler());
+            new AutoGenerator(source).global(tempGlobalConfig().build()).strategy(strategy.build()).execute();
+        }
+        assertThat(contentOf("AccountMapper.java")).containsOnlyOnce("selectByEmail(")
+                .containsOnlyOnce("updateByEmail(").containsOnlyOnce("deleteByEmail(")
+                .contains("Account selectByEmail(");
+    }
 }

@@ -20,9 +20,13 @@ import com.baomidou.mybatisplus.generator.config.ConstVal;
 import com.baomidou.mybatisplus.generator.config.po.TableInfo;
 import com.baomidou.mybatisplus.generator.jdbc.DatabaseMetaDataWrapper.Index;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -38,6 +42,22 @@ public abstract class AbstractMapperMethodHandler implements IGenerateMapperMeth
         indexes.values().removeIf(
                 parts -> parts.stream()
                         .anyMatch(part -> !tableInfo.getTableFieldMap().containsKey(part.getColumnName())));
+        // 同一组有序列只能生成一套方法。若存在唯一索引，保留单行查询语义。
+        List<List<Index>> candidates = new ArrayList<>(indexes.values());
+        candidates.sort(
+                Comparator.<List<Index>, Boolean>comparing(parts -> !parts.get(0).isUnique())
+                        .thenComparing(parts -> parts.get(0).getName()));
+        Set<List<String>> signatures = new HashSet<>();
+        for (List<Index> parts : candidates) {
+            String name = parts.get(0).getName();
+            if (parts.size() == 1 && isPrimaryKey(name)) {
+                continue;
+            }
+            List<String> columns = parts.stream().map(Index::getColumnName).collect(Collectors.toList());
+            if (!signatures.add(columns)) {
+                indexes.remove(name);
+            }
+        }
         return indexes;
     }
 
