@@ -15,6 +15,10 @@
  */
 package com.baomidou.mybatisplus.extension.ddl.history;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.function.Function;
 
 /**
@@ -35,6 +39,17 @@ public class SQLiteDdlGenerator implements IDdlGenerator {
         sql.append("SELECT count(1) NUM FROM sqlite_master WHERE name='");
         sql.append(getDdlHistory()).append("' AND type='table'");
         return executeFunction.apply(sql.toString());
+    }
+
+    @Override
+    public boolean existTable(Connection connection) throws SQLException {
+        try (PreparedStatement query = connection
+                .prepareStatement("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? COLLATE NOCASE")) {
+            query.setString(1, getDdlHistory());
+            try (ResultSet rows = query.executeQuery()) {
+                return rows.next();
+            }
+        }
     }
 
     @Override
