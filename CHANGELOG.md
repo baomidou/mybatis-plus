@@ -6,6 +6,7 @@
 - refactor: 数据权限处理器改用三参数 `DataPermissionHandler.getSqlSegment(...)`，旧两参数实现需迁移。
 - refactor: 多表拦截器将 SQL 改写上下文改为 `Object`。自定义拦截器需更新重写方法的参数类型并重新编译。
 - refactor: 移除部分 Wrapper、默认 ID 生成器和反射工具的历史 API。
+- refactor: 默认雪花 ID 生成器直接读取系统时间。弃用 `SystemClock`，改用 `System.currentTimeMillis()`。
 - refactor: 移除代码生成器的 `TemplateConfig`、`TemplateType` 及相关入口。请通过 `StrategyConfig` 的各策略配置模板路径和禁用开关，直接构造 `ConfigBuilder` 时去掉旧模板参数。
 - fix: 修复游标、分页和复杂 SQL 中的租户、数据权限及动态表名问题。
 - fix: 补齐防全表更新和删除的拦截，以及 `UpdateWrapper` 的 `SET` 列名校验。

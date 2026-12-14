@@ -269,7 +269,7 @@ public class Sequence {
     }
 
     protected long timeGen() {
-        return SystemClock.now();
+        return System.currentTimeMillis();
     }
 
     /**

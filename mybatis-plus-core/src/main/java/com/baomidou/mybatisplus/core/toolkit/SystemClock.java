@@ -48,7 +48,10 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * @author hubin
  * @since 2016-08-01
+ * @deprecated 3.5.20 请使用 {@link System#currentTimeMillis()} 获取当前时间。需要保留 {@link #nowDate()} 的输出格式时， 请使用
+ *             {@code new Timestamp(System.currentTimeMillis()).toString()}。
  */
+@Deprecated
 public class SystemClock {
 
     private final long period;
