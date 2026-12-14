@@ -22,7 +22,6 @@ import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.toolkit.PropertyMapper;
 import lombok.*;
 import net.sf.jsqlparser.expression.Expression;
-import net.sf.jsqlparser.expression.RowConstructor;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
@@ -111,61 +110,63 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
             return;
         }
         List<Column> columns = insert.getColumns();
-        if (CollectionUtils.isEmpty(columns)) {
-            // 针对不给列名的insert 不处理
-            return;
-        }
         String tenantIdColumn = tenantLineHandler.getTenantIdColumn();
-        if (tenantLineHandler.ignoreInsert(columns, tenantIdColumn)) {
-            // 针对已给出租户列的insert 不处理
-            return;
+        boolean appendTenant = CollectionUtils.isNotEmpty(columns)
+                && !tenantLineHandler.ignoreInsert(columns, tenantIdColumn);
+        Expression tenantId = appendTenant ? tenantLineHandler.getTenantId() : null;
+        if (appendTenant) {
+            columns.add(new Column(tenantIdColumn));
         }
-        columns.add(new Column(tenantIdColumn));
-        Expression tenantId = tenantLineHandler.getTenantId();
-        // fixed gitee pulls/141 duplicate update
-        List<UpdateSet> duplicateUpdateColumns = insert.getDuplicateUpdateSets();
-        if (CollectionUtils.isNotEmpty(duplicateUpdateColumns)) {
-            duplicateUpdateColumns.add(new UpdateSet(new Column(tenantIdColumn), tenantId));
+        String whereSegment = (String) obj;
+        JsqlParserAdapter
+                .processWithItemsList(insert.getWithItemsList(), withItem -> processSelectBody(withItem, whereSegment));
+        List<UpdateSet> duplicateUpdateSets = insert.getDuplicateUpdateSets();
+        if (CollectionUtils.isNotEmpty(duplicateUpdateSets)) {
+            duplicateUpdateSets
+                    .forEach(set -> set.getValues().forEach(ex -> processSelectExpression(ex, whereSegment)));
+            if (appendTenant) {
+                duplicateUpdateSets.add(new UpdateSet(new Column(tenantIdColumn), tenantId));
+            }
         }
         Select select = insert.getSelect();
-        if (select != null && !(select instanceof Values)) { //fix github issue 4998  修复升级到4.5版本的问题
-            if (select instanceof PlainSelect && isJoinedProjection((PlainSelect) select)) {
-                // 关联来源可能都有租户列，直接写入目标租户值，避免列歧义及外连接补空。
-                PlainSelect plainSelect = (PlainSelect) select;
-                processPlainSelect(plainSelect, (String) obj);
-                plainSelect.addSelectItems(new SelectItem<>(tenantId));
-            } else {
-                this.processInsertSelect(select, (String) obj);
+        if (select instanceof Values) {
+            ExpressionList<Expression> expressions = (ExpressionList<Expression>) ((Values) select).getExpressions();
+            if (CollectionUtils.isNotEmpty(expressions)) {
+                expressions.forEach(expression -> processSelectExpression(expression, whereSegment));
             }
-        } else if (insert.getValues() != null) {
-            // fixed github pull/295
-            Values values = insert.getValues();
-            ExpressionList<Expression> expressions = (ExpressionList<Expression>) values.getExpressions();
-            if (expressions instanceof ParenthesedExpressionList) {
-                expressions.addExpression(tenantId);
-            } else {
-                if (CollectionUtils.isNotEmpty(expressions)) {//fix github issue 4998 jsqlparse 4.5 批量insert ItemsList不是MultiExpressionList 了，需要特殊处理
-                    int len = expressions.size();
-                    for (int i = 0; i < len; i++) {
-                        Expression expression = expressions.get(i);
-                        if (expression instanceof ParenthesedExpressionList) {
-                            ((ParenthesedExpressionList<Expression>) expression).addExpression(tenantId);
-                        } else if (JsqlParserAdapter.isParenthesized(expression)) {
-                            // JSqlParser 4.9 会把批量 VALUES 中的单列行解析为 Parenthesis。
-                            expressions.set(
-                                    i, new RowConstructor<>(null,
-                                            new ExpressionList<>(JsqlParserAdapter.unwrap(expression), tenantId)));
-                        } else {
-                            expressions.add(tenantId);
-                        }
-                    }
-                } else {
-                    expressions.add(tenantId);
-                }
+            if (appendTenant) {
+                appendTenantValues(expressions, tenantId);
             }
-        } else {
+        } else if (select != null) {
+            if (appendTenant) {
+                processInsertSelect(select, whereSegment, tenantId);
+            } else {
+                processSelectBody(select, whereSegment);
+            }
+        } else if (appendTenant) {
             throw ExceptionUtils
                     .mpe("Failed to process multiple-table update, please exclude the tableName or statementId");
+        }
+    }
+
+    private void appendTenantValues(ExpressionList<Expression> expressions, Expression tenantId) {
+        if (expressions instanceof ParenthesedExpressionList || expressions.isEmpty()) {
+            expressions.add(tenantId);
+            return;
+        }
+        for (int i = 0; i < expressions.size(); i++) {
+            Expression row = expressions.get(i);
+            if (row instanceof ParenthesedExpressionList) {
+                ((ParenthesedExpressionList<Expression>) row).add(tenantId);
+            } else if (row instanceof ParenthesedSelect) {
+                // 4.9 至 5.2 将单列子查询的行括号解析为外层 ParenthesedSelect。
+                expressions.set(i, new ParenthesedExpressionList<>(((ParenthesedSelect) row).getSelect(), tenantId));
+            } else if (JsqlParserAdapter.isParenthesized(row)) {
+                expressions.set(i, new ParenthesedExpressionList<>(JsqlParserAdapter.unwrap(row), tenantId));
+            } else {
+                expressions.add(tenantId);
+                return;
+            }
         }
     }
 
@@ -220,26 +221,33 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
      * @param selectBody SelectBody
      */
     protected void processInsertSelect(Select selectBody, final String whereSegment) {
+        processInsertSelect(selectBody, whereSegment, null);
+    }
+
+    private void processInsertSelect(Select selectBody, final String whereSegment, Expression tenantId) {
+        processSelectBody(selectBody, whereSegment);
+        appendInsertSelectItem(selectBody, tenantId);
+    }
+
+    private void appendInsertSelectItem(Select selectBody, Expression tenantId) {
         if (selectBody instanceof PlainSelect) {
             PlainSelect plainSelect = (PlainSelect) selectBody;
             FromItem fromItem = plainSelect.getFromItem();
-            if (fromItem instanceof Table) {
-                // fixed gitee pulls/141 duplicate update
-                processPlainSelect(plainSelect, whereSegment);
+            if (isJoinedProjection(plainSelect) || !(fromItem instanceof Table || fromItem instanceof Select)) {
+                plainSelect.addSelectItems(
+                        new SelectItem<>(tenantId != null ? tenantId : tenantLineHandler.getTenantId()));
+            } else {
                 appendSelectItem(plainSelect.getSelectItems());
-            } else if (fromItem instanceof Select) {
-                Select subSelect = (Select) fromItem;
-                appendSelectItem(plainSelect.getSelectItems());
-                processInsertSelect(subSelect, whereSegment);
+                if (fromItem instanceof Select) {
+                    appendInsertSelectItem((Select) fromItem, tenantId);
+                }
             }
         } else if (selectBody instanceof ParenthesedSelect) {
-            ParenthesedSelect parenthesedSelect = (ParenthesedSelect) selectBody;
-            processInsertSelect(parenthesedSelect.getSelect(), whereSegment);
+            appendInsertSelectItem(((ParenthesedSelect) selectBody).getSelect(), tenantId);
         } else if (selectBody instanceof SetOperationList) {
-            SetOperationList setOperationList = (SetOperationList) selectBody;
-            List<Select> selects = setOperationList.getSelects();
+            List<Select> selects = ((SetOperationList) selectBody).getSelects();
             if (CollectionUtils.isNotEmpty(selects)) {
-                selects.forEach(select -> processInsertSelect(select, whereSegment));
+                selects.forEach(select -> appendInsertSelectItem(select, tenantId));
             }
         }
     }
