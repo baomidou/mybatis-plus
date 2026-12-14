@@ -1,18 +1,27 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
+import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
+import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
 import com.baomidou.mybatisplus.extension.plugins.inner.DynamicTableNameJsqlParserInnerInterceptor;
 import com.baomidou.mybatisplus.extension.toolkit.SqlParserUtils;
 import lombok.extern.slf4j.Slf4j;
+import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.statement.UnsupportedStatement;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
 
 /**
  * @author nieqiurong
@@ -22,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DynamicTableNameJsqlParserInnerInterceptorTest {
 
     private static final String JSQLPARSER_VERSION = jsqlParserVersion();
+    private static final String INVALID_SQL = "SELECT * FROM orders WHERE (";
+    private static final String UNSUPPORTED_SQL = "SHOW CREATE TABLE orders";
 
     private static final DynamicTableNameJsqlParserInnerInterceptor interceptor;
 
@@ -975,6 +986,42 @@ class DynamicTableNameJsqlParserInnerInterceptorTest {
         assertThat(interceptor.changeTable(sql)).isEqualTo(singleLineSql("""
                 SELECT order_id, customer_id, amount, RANK() OVER (PARTITION BY customer_id
                 ORDER BY amount DESC) AS rank FROM orders_r"""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {INVALID_SQL, UNSUPPORTED_SQL})
+    void shouldThrowWhenFallbackIsDisabled(String sql) {
+        var interceptor = withoutFallback();
+        assertThatThrownBy(() -> interceptor.changeTable(sql)).isInstanceOf(MybatisPlusException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {INVALID_SQL, UNSUPPORTED_SQL})
+    void shouldReturnOriginalSqlWhenFallbackIsDisabledAndExceptionsAreIgnored(String sql) {
+        var interceptor = withoutFallback();
+        interceptor.setIgnoreException(true);
+        assertThat(interceptor.changeTable(sql)).isEqualTo(sql);
+    }
+
+    @Test
+    void shouldAttemptFallbackOnlyOnceForUnsupportedStatement() throws JSQLParserException {
+        assertThat(JsqlParserGlobal.parse(UNSUPPORTED_SQL)).isInstanceOf(UnsupportedStatement.class);
+        var calls = new AtomicInteger();
+        var failure = new IllegalStateException("Table name handler failed");
+        var interceptor = new DynamicTableNameJsqlParserInnerInterceptor((sql, tableName) -> {
+            calls.incrementAndGet();
+            throw failure;
+        });
+        assertThatThrownBy(() -> interceptor.changeTable(UNSUPPORTED_SQL)).isInstanceOf(MybatisPlusException.class)
+                .hasCause(failure);
+        assertThat(calls.get()).isOne();
+    }
+
+    private static DynamicTableNameJsqlParserInnerInterceptor withoutFallback() {
+        var interceptor = new DynamicTableNameJsqlParserInnerInterceptor(
+                (sql, tableName) -> fail("Unexpected fallback for table %s", tableName));
+        interceptor.setShouldFallback(false);
+        return interceptor;
     }
 
     private static String singleLineSql(String sql) {

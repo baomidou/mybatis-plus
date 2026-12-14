@@ -64,11 +64,14 @@ public class DynamicTableNameJsqlParserInnerInterceptor extends DynamicTableName
         boolean unsupported = false;
         try {
             Statement statement = JsqlParserGlobal.parse(sql);
-            statement.accept(new DynamicTableNameHandler(sql, super.getTableNameHandler()));
             if (statement instanceof UnsupportedStatement) {
                 unsupported = true;
+                if (!shouldFallback) {
+                    throw new UnsupportedOperationException("Unsupported SQL statement");
+                }
                 return super.processTableName(sql);
             }
+            statement.accept(new DynamicTableNameHandler(sql, super.getTableNameHandler()));
             return statement.toString();
         } catch (Exception exception) {
             return handleFallback(unsupported, sql, exception);
@@ -77,7 +80,7 @@ public class DynamicTableNameJsqlParserInnerInterceptor extends DynamicTableName
 
     private String handleFallback(boolean unsupported, String sql, Exception originalException) {
         Exception exception = originalException;
-        if (!unsupported || shouldFallback) {
+        if (!unsupported && shouldFallback) {
             try {
                 return super.processTableName(sql);
             } catch (Exception e) {
