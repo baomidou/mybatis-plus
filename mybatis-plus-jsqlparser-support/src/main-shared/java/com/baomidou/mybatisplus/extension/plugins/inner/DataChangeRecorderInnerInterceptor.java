@@ -293,9 +293,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         }
         int removeParamCount = 0;
         for (Expression expression : updateValueExpressions) {
-            if (expression instanceof JdbcParameter) {
-                ++removeParamCount;
-            }
+            removeParamCount += countJdbcPlaceholders(expression);
         }
         return originalMappingList.subList(removeParamCount, originalMappingList.size());
     }
@@ -312,13 +310,20 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 final ExpressionList<Expression> updateList = (ExpressionList<Expression>) updateSet.getValues();
                 for (int i = 0; i < updateList.size(); ++i) {
                     Expression updateExps = updateList.get(i);
+                    String columnName = updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT);
                     if (!(updateExps instanceof JdbcParameter)) {
-                        columnNameValMap.put(
-                                updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT),
-                                updateExps.toString());
+                        // Literal or composite SET value (e.g. logic delete: deleted = 1).
+                        // It consumes no parameter mapping by itself, so it must not
+                        // occupy a parameter slot; otherwise the WHERE parameters
+                        // shift onto SET columns and overwrite the literal value.
+                        columnNameValMap.put(columnName, updateExps.toString());
                     }
-                    columnSetIndexMap
-                            .put(index++, updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT));
+                    // Reserve one slot per JDBC placeholder actually present in
+                    // the SET expression so following parameters stay aligned.
+                    int placeholderCount = countJdbcPlaceholders(updateExps);
+                    for (int j = 0; j < placeholderCount; ++j) {
+                        columnSetIndexMap.put(index++, columnName);
+                    }
                 }
             }
         } else if (statement instanceof Insert) {
@@ -338,6 +343,13 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         for (ParameterMapping parameterMapping : updateSql.getParameterMappings()) {
             String propertyName = parameterMapping.getProperty();
             if (propertyName.startsWith("ew.paramNameValuePairs")) {
+                ++index;
+                continue;
+            }
+            if (statement instanceof Update && !columnSetIndexMap.containsKey(index)) {
+                // Parameter beyond the SET placeholders belongs to the WHERE
+                // clause; it is not an updated value and must not overwrite
+                // a literal SET value such as the logic-delete flag.
                 ++index;
                 continue;
             }
@@ -416,10 +428,30 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
 
     }
 
+    /**
+     * Counts the JDBC placeholders an expression consumes from the parameter
+     * mappings. A plain {@link JdbcParameter} consumes one; a literal consumes
+     * none; a composite expression consumes one per {@code ?} outside string
+     * literals.
+     */
+    private int countJdbcPlaceholders(Expression expression) {
+        if (expression instanceof JdbcParameter) {
+            return 1;
+        }
+        String sql = expression.toString().replaceAll("'([^']|'')*'", "''");
+        int count = 0;
+        for (int i = 0; i < sql.length(); ++i) {
+            if (sql.charAt(i) == '?') {
+                ++count;
+            }
+        }
+        return count;
+    }
+
     @SuppressWarnings("rawtypes")
     private void dealWithUpdateWrapper(Map<Integer, String> columnSetIndexMap, Map<String, Object> columnNameValMap,
             BoundSql updateSql) {
-        if (columnSetIndexMap.size() <= columnNameValMap.size()) {
+        if (columnNameValMap.keySet().containsAll(columnSetIndexMap.values())) {
             return;
         }
         MetaObject mpgenVal = SystemMetaObject.forObject(updateSql.getParameterObject());

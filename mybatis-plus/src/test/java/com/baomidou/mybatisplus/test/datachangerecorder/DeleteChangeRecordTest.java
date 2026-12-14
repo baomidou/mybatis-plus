@@ -1,5 +1,7 @@
 package com.baomidou.mybatisplus.test.datachangerecorder;
 
+import com.baomidou.mybatisplus.annotation.TableLogic;
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
@@ -9,6 +11,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Data;
 import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,11 +60,32 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
                 .isEqualTo(before + "->" + after);
     }
 
+    @Test
+    void recordsLogicDeleteNewValue() throws Exception {
+        jdbcTemplate.update("INSERT INTO logic_delivery_note (id, deleted) VALUES (1, 0)");
+
+        try (SqlSession sqlSession = sqlSession(null)) {
+            assertThat(sqlSession.getMapper(LogicDeliveryMapper.class).deleteById(1L)).isOne();
+            sqlSession.commit();
+        }
+
+        assertThat(recorded.isRecordStatus()).isTrue();
+        assertThat(new ObjectMapper().readTree(recorded.toString()).at("/changedData/0/DELETED").textValue())
+                .isEqualTo("0->1");
+    }
+
     @Override
     protected List<String> tableSql() {
         return List.of(
                 "DROP TABLE IF EXISTS delivery_note",
-                "CREATE TABLE delivery_note (id BIGINT PRIMARY KEY, note VARCHAR(100))");
+                "CREATE TABLE delivery_note (id BIGINT PRIMARY KEY, note VARCHAR(100))",
+                "DROP TABLE IF EXISTS logic_delivery_note",
+                "CREATE TABLE logic_delivery_note (id BIGINT PRIMARY KEY, deleted INT)");
+    }
+
+    @Override
+    protected List<Class<?>> otherMapper() {
+        return List.of(LogicDeliveryMapper.class);
     }
 
     @Override
@@ -85,5 +109,17 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
 
         private Long id;
         private String note;
+    }
+
+    interface LogicDeliveryMapper extends BaseMapper<LogicDeliveryNote> {
+    }
+
+    @Data
+    @TableName("logic_delivery_note")
+    static class LogicDeliveryNote {
+
+        private Long id;
+        @TableLogic
+        private Integer deleted;
     }
 }
