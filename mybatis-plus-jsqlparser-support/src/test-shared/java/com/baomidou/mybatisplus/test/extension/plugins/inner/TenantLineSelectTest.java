@@ -36,6 +36,9 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerSelectCases() {
+        addSql2(
+                "SELECT TRIM(LEADING FROM name) FROM user",
+                "SELECT Trim( LEADING FROM name ) FROM user WHERE tenant_id = 1");
         // 单表
         addSql3(
                 "select * from user where id = ?", "SELECT * FROM user WHERE tenant_id = 1 AND id = ?",
@@ -497,6 +500,12 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerProjectionSubqueryCases() {
+        addSql2("SELECT TRIM(BOTH '0' FROM (SELECT MAX(name) FROM role)) FROM user", """
+                SELECT Trim( BOTH '0' FROM (SELECT MAX(name) FROM role WHERE tenant_id = 1) ) FROM user \
+                WHERE tenant_id = 1""");
+        addSql2("SELECT CONVERT((SELECT MAX(name) FROM role) USING utf8) FROM user", """
+                SELECT CONVERT( (SELECT MAX(name) FROM role WHERE tenant_id = 1) USING utf8 ) FROM user \
+                WHERE tenant_id = 1""");
         addSql3(
                 "SELECT (SELECT val FROM order) FROM item WHERE id = 1",
                 "SELECT (SELECT val FROM order WHERE tenant_id = 1) FROM item WHERE tenant_id = 1 AND id = 1",
