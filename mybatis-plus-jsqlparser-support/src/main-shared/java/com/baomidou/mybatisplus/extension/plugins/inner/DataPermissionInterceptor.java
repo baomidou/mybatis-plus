@@ -102,9 +102,9 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     }
 
     @Override
-    protected void processSelect(Select select, int index, String sql, Object obj) {
+    protected void processSelect(Select select, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
-            processSelectBody(select, (String) obj);
+            processSelectBody(select, context);
         }
     }
 
@@ -112,17 +112,17 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
      * update 语句处理
      */
     @Override
-    protected void processUpdate(Update update, int index, String sql, Object obj) {
+    protected void processUpdate(Update update, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
-            JsqlParserAdapter.processWithItemsList(
-                    update.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
+            JsqlParserAdapter
+                    .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, context));
             if (update.getUpdateSets() != null) {
                 update.getUpdateSets()
-                        .forEach(set -> set.getValues().forEach(value -> processSelectExpression(value, (String) obj)));
+                        .forEach(set -> set.getValues().forEach(value -> processSelectExpression(value, context)));
             }
-            processSelectExpression(update.getWhere(), (String) obj);
+            processSelectExpression(update.getWhere(), context);
         }
-        final Expression sqlSegment = getUpdateOrDeleteExpression(update.getTable(), update.getWhere(), (String) obj);
+        final Expression sqlSegment = getUpdateOrDeleteExpression(update.getTable(), update.getWhere(), context);
         if (null != sqlSegment) {
             update.setWhere(sqlSegment);
         }
@@ -132,28 +132,32 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
      * delete 语句处理
      */
     @Override
-    protected void processDelete(Delete delete, int index, String sql, Object obj) {
+    protected void processDelete(Delete delete, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
-            JsqlParserAdapter.processWithItemsList(
-                    delete.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
-            processSelectExpression(delete.getWhere(), (String) obj);
+            JsqlParserAdapter
+                    .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, context));
+            processSelectExpression(delete.getWhere(), context);
         }
-        final Expression sqlSegment = getUpdateOrDeleteExpression(delete.getTable(), delete.getWhere(), (String) obj);
+        final Expression sqlSegment = getUpdateOrDeleteExpression(delete.getTable(), delete.getWhere(), context);
         if (null != sqlSegment) {
             delete.setWhere(sqlSegment);
         }
     }
 
-    protected Expression getUpdateOrDeleteExpression(final Table table, final Expression where,
-            final String whereSegment) {
-        return dataPermissionHandler == null ? null : andExpression(table, where, whereSegment);
+    protected Expression getUpdateOrDeleteExpression(final Table table, final Expression where, final Object context) {
+        return dataPermissionHandler == null ? null : andExpression(table, where, context);
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @param context Mapper 语句 ID（String）
+     */
     @Override
-    public Expression buildTableExpression(final Table table, final Expression where, final String whereSegment) {
+    public Expression buildTableExpression(final Table table, final Expression where, final Object context) {
         if (dataPermissionHandler == null) {
             return null;
         }
-        return dataPermissionHandler.getSqlSegment(table, where, whereSegment);
+        return dataPermissionHandler.getSqlSegment(table, where, (String) context);
     }
 }

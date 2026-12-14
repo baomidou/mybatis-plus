@@ -79,6 +79,10 @@ class TenantLineInsertTest extends InnerInterceptorTestSupport {
                 INSERT INTO item (id, tenant_id) SELECT s.val, 1 FROM item a JOIN order s ON a.tenant_id = \
                 s.tenant_id AND s.tenant_id = 1 WHERE a.tenant_id = 1""");
 
+        addSql2("INSERT INTO user (id) SELECT t.id FROM (SELECT a.id FROM item a JOIN cte_dict d ON a.id = d.id) t", """
+                INSERT INTO user (id, tenant_id) SELECT t.id, tenant_id FROM (SELECT a.id, 1 AS tenant_id \
+                FROM item a JOIN cte_dict d ON a.id = d.id WHERE a.tenant_id = 1) t""");
+
     }
 
     private void registerSubqueryCases() {
@@ -126,18 +130,9 @@ class TenantLineInsertTest extends InnerInterceptorTestSupport {
         addSql2(
                 "INSERT INTO user (id, name) VALUES (1, 'a'), (2, (SELECT name FROM item))",
                 "INSERT INTO user (id, name, tenant_id) VALUES (1, 'a', 1), (2, (SELECT name FROM item WHERE tenant_id = 1), 1)");
-        addSql2(
-                "INSERT INTO user (name) VALUES ((SELECT name FROM item))",
-                "INSERT INTO user (name, tenant_id) VALUES ((SELECT name FROM item WHERE tenant_id = 1), 1)");
         addSql2("INSERT INTO user (name) VALUES ((SELECT name FROM item)), ((SELECT name FROM item))", """
                 INSERT INTO user (name, tenant_id) VALUES ((SELECT name FROM item WHERE tenant_id = 1), 1), \
                 ((SELECT name FROM item WHERE tenant_id = 1), 1)""");
-        addSql3(
-                "INSERT INTO user (id, name) VALUES (1, 'a') ON DUPLICATE KEY UPDATE name = " + name,
-                "INSERT INTO user (id, name, tenant_id) VALUES (1, 'a', 1) ON DUPLICATE KEY UPDATE name = " + first
-                        + ", tenant_id = 1",
-                "INSERT INTO user (id, name, tenant_id) VALUES (1, 'a', 1) ON DUPLICATE KEY UPDATE name = " + last
-                        + ", tenant_id = 1");
         addSql2("""
                 INSERT INTO user (name, tenant_id) VALUES ((SELECT name FROM item), ?) \
                 ON DUPLICATE KEY UPDATE name = (SELECT name FROM item)""", """
@@ -165,6 +160,13 @@ class TenantLineInsertTest extends InnerInterceptorTestSupport {
     }
 
     private void registerDuplicateKeyCases() {
+        addSql3(
+                "INSERT INTO user (id) SELECT id FROM item ON DUPLICATE KEY UPDATE id = (SELECT id FROM item WHERE id = 2)",
+                """
+                INSERT INTO user (id, tenant_id) SELECT id, tenant_id FROM item WHERE tenant_id = 1 \
+                ON DUPLICATE KEY UPDATE id = (SELECT id FROM item WHERE tenant_id = 1 AND id = 2), tenant_id = 1""", """
+                INSERT INTO user (id, tenant_id) SELECT id, tenant_id FROM item WHERE tenant_id = 1 \
+                ON DUPLICATE KEY UPDATE id = (SELECT id FROM item WHERE id = 2 AND tenant_id = 1), tenant_id = 1""");
         addSql2("INSERT INTO user (name,age) VALUES ('秋秋',18),('秋秋','22') ON DUPLICATE KEY UPDATE age=18", """
                 INSERT INTO user (name, age, tenant_id) VALUES ('秋秋', 18, 1), ('秋秋', '22', 1) ON DUPLICATE KEY \
                 UPDATE age = 18, tenant_id = 1""");

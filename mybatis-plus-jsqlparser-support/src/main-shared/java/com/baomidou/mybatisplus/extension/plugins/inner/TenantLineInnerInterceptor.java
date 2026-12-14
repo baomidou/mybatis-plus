@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
 import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
 import com.baomidou.mybatisplus.extension.toolkit.PropertyMapper;
 import lombok.*;
+import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
@@ -99,13 +100,14 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     @Override
-    protected void processSelect(Select select, int index, String sql, Object obj) {
-        processSelectBody(select, (String) obj);
+    protected void processSelect(Select select, int index, String sql, Object context) {
+        processSelectBody(select, context);
     }
 
     @Override
-    protected void processInsert(Insert insert, int index, String sql, Object obj) {
-        if (tenantLineHandler.ignoreTable(insert.getTable().getName())) {
+    protected void processInsert(Insert insert, int index, String sql, Object context) {
+        String tableName = insert.getTable().getName();
+        if (tenantLineHandler.ignoreTable(tableName)) {
             // 过滤退出执行
             return;
         }
@@ -113,39 +115,36 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
         String tenantIdColumn = tenantLineHandler.getTenantIdColumn();
         boolean appendTenant = CollectionUtils.isNotEmpty(columns)
                 && !tenantLineHandler.ignoreInsert(columns, tenantIdColumn);
-        Expression tenantId = appendTenant ? tenantLineHandler.getTenantId() : null;
+        Select select = insert.getSelect();
         if (appendTenant) {
             columns.add(new Column(tenantIdColumn));
         }
-        String whereSegment = (String) obj;
-        JsqlParserAdapter
-                .processWithItemsList(insert.getWithItemsList(), withItem -> processSelectBody(withItem, whereSegment));
-        List<UpdateSet> duplicateUpdateSets = insert.getDuplicateUpdateSets();
-        if (CollectionUtils.isNotEmpty(duplicateUpdateSets)) {
-            duplicateUpdateSets
-                    .forEach(set -> set.getValues().forEach(ex -> processSelectExpression(ex, whereSegment)));
-            if (appendTenant) {
-                duplicateUpdateSets.add(new UpdateSet(new Column(tenantIdColumn), tenantId));
-            }
-        }
-        Select select = insert.getSelect();
         if (select instanceof Values) {
             ExpressionList<Expression> expressions = (ExpressionList<Expression>) ((Values) select).getExpressions();
             if (CollectionUtils.isNotEmpty(expressions)) {
-                expressions.forEach(expression -> processSelectExpression(expression, whereSegment));
+                expressions.forEach(expression -> processSelectExpression(expression, context));
             }
-            if (appendTenant) {
-                appendTenantValues(expressions, tenantId);
+            if (appendTenant && !tenantLineHandler.ignoreTable(tableName)) {
+                appendTenantValues(expressions, tenantLineHandler.getTenantId());
             }
         } else if (select != null) {
             if (appendTenant) {
-                processInsertSelect(select, whereSegment, tenantId);
+                processInsertSelect(select, context);
             } else {
-                processSelectBody(select, whereSegment);
+                processSelectBody(select, context);
             }
         } else if (appendTenant) {
             throw ExceptionUtils
                     .mpe("Failed to process multiple-table update, please exclude the tableName or statementId");
+        }
+        JsqlParserAdapter
+                .processWithItemsList(insert.getWithItemsList(), withItem -> processSelectBody(withItem, context));
+        List<UpdateSet> duplicateUpdateSets = insert.getDuplicateUpdateSets();
+        if (CollectionUtils.isNotEmpty(duplicateUpdateSets)) {
+            duplicateUpdateSets.forEach(set -> set.getValues().forEach(ex -> processSelectExpression(ex, context)));
+            if (appendTenant && !tenantLineHandler.ignoreTable(tableName)) {
+                duplicateUpdateSets.add(new UpdateSet(new Column(tenantIdColumn), tenantLineHandler.getTenantId()));
+            }
         }
     }
 
@@ -174,37 +173,37 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
      * update 语句处理
      */
     @Override
-    protected void processUpdate(Update update, int index, String sql, Object obj) {
+    protected void processUpdate(Update update, int index, String sql, Object context) {
         final Table table = update.getTable();
         if (tenantLineHandler.ignoreTable(table.getName())) {
             // 过滤退出执行
             return;
         }
         JsqlParserAdapter
-                .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
+                .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, context));
         List<UpdateSet> sets = update.getUpdateSets();
         if (!CollectionUtils.isEmpty(sets)) {
             sets.forEach(us -> us.getValues().forEach(ex -> {
-                processSelectExpression(ex, (String) obj);
+                processSelectExpression(ex, context);
             }));
         }
-        processSelectExpression(update.getWhere(), (String) obj);
-        update.setWhere(this.andExpression(table, update.getWhere(), (String) obj));
+        processSelectExpression(update.getWhere(), context);
+        update.setWhere(this.andExpression(table, update.getWhere(), context));
     }
 
     /**
      * delete 语句处理
      */
     @Override
-    protected void processDelete(Delete delete, int index, String sql, Object obj) {
+    protected void processDelete(Delete delete, int index, String sql, Object context) {
         if (tenantLineHandler.ignoreTable(delete.getTable().getName())) {
             // 过滤退出执行
             return;
         }
         JsqlParserAdapter
-                .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, (String) obj));
-        processSelectExpression(delete.getWhere(), (String) obj);
-        delete.setWhere(this.andExpression(delete.getTable(), delete.getWhere(), (String) obj));
+                .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, context));
+        processSelectExpression(delete.getWhere(), context);
+        delete.setWhere(this.andExpression(delete.getTable(), delete.getWhere(), context));
     }
 
     private boolean isJoinedProjection(PlainSelect select) {
@@ -214,40 +213,36 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * 处理 insert into select
-     * <p>
-     * 进入这里表示需要 insert 的表启用了多租户,则 select 的表都启动了
+     * 处理需要追加目标租户列的 INSERT ... SELECT。先补齐目标租户投影，再过滤来源表。
      *
-     * @param selectBody SelectBody
+     * @param selectBody 插入数据的来源查询
+     * @param context 由调用方传入并交给子类处理的上下文
      */
-    protected void processInsertSelect(Select selectBody, final String whereSegment) {
-        processInsertSelect(selectBody, whereSegment, null);
+    protected void processInsertSelect(Select selectBody, final Object context) {
+        appendInsertSelectItem(selectBody, false);
+        processSelectBody(selectBody, context);
     }
 
-    private void processInsertSelect(Select selectBody, final String whereSegment, Expression tenantId) {
-        processSelectBody(selectBody, whereSegment);
-        appendInsertSelectItem(selectBody, tenantId);
-    }
-
-    private void appendInsertSelectItem(Select selectBody, Expression tenantId) {
+    private void appendInsertSelectItem(Select selectBody, boolean derivedTable) {
         if (selectBody instanceof PlainSelect) {
             PlainSelect plainSelect = (PlainSelect) selectBody;
             FromItem fromItem = plainSelect.getFromItem();
             if (isJoinedProjection(plainSelect) || !(fromItem instanceof Table || fromItem instanceof Select)) {
-                plainSelect.addSelectItems(
-                        new SelectItem<>(tenantId != null ? tenantId : tenantLineHandler.getTenantId()));
+                // 外层 SELECT 通过租户列名引用派生表的投影。
+                Alias alias = derivedTable ? new Alias(tenantLineHandler.getTenantIdColumn()) : null;
+                plainSelect.addSelectItems(new SelectItem<>(tenantLineHandler.getTenantId(), alias));
             } else {
                 appendSelectItem(plainSelect.getSelectItems());
                 if (fromItem instanceof Select) {
-                    appendInsertSelectItem((Select) fromItem, tenantId);
+                    appendInsertSelectItem((Select) fromItem, true);
                 }
             }
         } else if (selectBody instanceof ParenthesedSelect) {
-            appendInsertSelectItem(((ParenthesedSelect) selectBody).getSelect(), tenantId);
+            appendInsertSelectItem(((ParenthesedSelect) selectBody).getSelect(), derivedTable);
         } else if (selectBody instanceof SetOperationList) {
             List<Select> selects = ((SetOperationList) selectBody).getSelects();
             if (CollectionUtils.isNotEmpty(selects)) {
-                selects.forEach(select -> appendInsertSelectItem(select, tenantId));
+                selects.forEach(select -> appendInsertSelectItem(select, derivedTable));
             }
         }
     }
@@ -301,12 +296,12 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
      *
      * @param table 表对象
      * @param where 当前where条件
-     * @param whereSegment 所属Mapper对象全路径（在原租户拦截器功能中，这个参数并不需要参与相关判断）
+     * @param context SQL 改写上下文，租户条件生成时不使用
      * @return 租户条件表达式
-     * @see BaseMultiTableInnerInterceptor#buildTableExpression(Table, Expression, String)
+     * @see BaseMultiTableInnerInterceptor#buildTableExpression(Table, Expression, Object)
      */
     @Override
-    public Expression buildTableExpression(final Table table, final Expression where, final String whereSegment) {
+    public Expression buildTableExpression(final Table table, final Expression where, final Object context) {
         if (tenantLineHandler.ignoreTable(table.getName())) {
             return null;
         }

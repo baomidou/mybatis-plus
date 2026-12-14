@@ -57,31 +57,31 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     /**
      * 先处理查询主体，再遍历当前查询的 WITH 列表中的 SELECT 定义。
      */
-    protected void processSelectBody(Select selectBody, final String whereSegment) {
+    protected void processSelectBody(Select selectBody, final Object context) {
         if (selectBody == null) {
             return;
         }
         if (selectBody instanceof PlainSelect) {
-            processPlainSelect((PlainSelect) selectBody, whereSegment);
+            processPlainSelect((PlainSelect) selectBody, context);
         } else if (selectBody instanceof ParenthesedSelect) {
             ParenthesedSelect parenthesedSelect = (ParenthesedSelect) selectBody;
-            processSelectBody(parenthesedSelect.getSelect(), whereSegment);
+            processSelectBody(parenthesedSelect.getSelect(), context);
         } else if (selectBody instanceof SetOperationList) {
             SetOperationList operationList = (SetOperationList) selectBody;
             List<Select> selectBodyList = operationList.getSelects();
             if (CollectionUtils.isNotEmpty(selectBodyList)) {
-                selectBodyList.forEach(body -> processSelectBody(body, whereSegment));
+                selectBodyList.forEach(body -> processSelectBody(body, context));
             }
         }
-        JsqlParserAdapter.processWithItems(selectBody, withItem -> processSelectBody(withItem, whereSegment));
+        JsqlParserAdapter.processWithItems(selectBody, withItem -> processSelectBody(withItem, context));
     }
 
     /**
      * delete update 语句 where 处理
      */
-    protected Expression andExpression(Table table, Expression where, final String whereSegment) {
+    protected Expression andExpression(Table table, Expression where, final Object context) {
         //获得where条件表达式
-        final Expression expression = buildTableExpression(table, where, whereSegment);
+        final Expression expression = buildTableExpression(table, where, context);
         if (expression == null) {
             return where;
         }
@@ -98,40 +98,39 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     /**
      * 处理 PlainSelect
      */
-    protected void processPlainSelect(final PlainSelect plainSelect, final String whereSegment) {
+    protected void processPlainSelect(final PlainSelect plainSelect, final Object context) {
         //#3087 github
         List<SelectItem<?>> selectItems = plainSelect.getSelectItems();
         if (CollectionUtils.isNotEmpty(selectItems)) {
-            selectItems.forEach(selectItem -> processSelectItem(selectItem, whereSegment));
+            selectItems.forEach(selectItem -> processSelectItem(selectItem, context));
         }
 
         // 处理 where 中的子查询
         Expression where = plainSelect.getWhere();
-        processWhereSubSelect(where, whereSegment);
-        processSelectExpression(plainSelect.getHaving(), whereSegment);
+        processWhereSubSelect(where, context);
+        processSelectExpression(plainSelect.getHaving(), context);
         if (CollectionUtils.isNotEmpty(plainSelect.getOrderByElements())) {
-            plainSelect.getOrderByElements()
-                    .forEach(order -> processSelectExpression(order.getExpression(), whereSegment));
+            plainSelect.getOrderByElements().forEach(order -> processSelectExpression(order.getExpression(), context));
         }
 
         // 处理 fromItem
         FromItem fromItem = plainSelect.getFromItem();
-        List<Table> list = processFromItem(fromItem, whereSegment);
+        List<Table> list = processFromItem(fromItem, context);
         List<Table> mainTables = new ArrayList<>(list);
 
         // 处理 join
         List<Join> joins = plainSelect.getJoins();
         if (CollectionUtils.isNotEmpty(joins)) {
-            processJoins(mainTables, joins, whereSegment);
+            processJoins(mainTables, joins, context);
         }
 
         // 当有 mainTable 时，进行 where 条件追加
         if (CollectionUtils.isNotEmpty(mainTables)) {
-            plainSelect.setWhere(builderExpression(where, mainTables, whereSegment));
+            plainSelect.setWhere(builderExpression(where, mainTables, context));
         }
     }
 
-    private List<Table> processFromItem(FromItem fromItem, final String whereSegment) {
+    private List<Table> processFromItem(FromItem fromItem, final Object context) {
         // 处理括号括起来的表达式
         //        while (fromItem instanceof ParenthesedFromItem) {
         //            fromItem = ((ParenthesedFromItem) fromItem).getFromItem();
@@ -144,11 +143,11 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
             mainTables.add(fromTable);
         } else if (fromItem instanceof ParenthesedFromItem) {
             // SubJoin 类型则还需要添加上 where 条件
-            List<Table> tables = processSubJoin((ParenthesedFromItem) fromItem, whereSegment);
+            List<Table> tables = processSubJoin((ParenthesedFromItem) fromItem, context);
             mainTables.addAll(tables);
         } else {
             // 处理下 fromItem
-            processOtherFromItem(fromItem, whereSegment);
+            processOtherFromItem(fromItem, context);
         }
         return mainTables;
     }
@@ -157,26 +156,26 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      * 处理 WHERE 表达式内的子查询，包括函数、CASE、BETWEEN 和 IN 两侧的嵌套表达式。
      *
      * @param where WHERE 条件
-     * @param whereSegment 所属 Mapper 对象全路径
+     * @param context 由调用方传入并交给子类处理的上下文
      */
-    protected void processWhereSubSelect(Expression where, final String whereSegment) {
-        processSelectExpression(where, whereSegment);
+    protected void processWhereSubSelect(Expression where, final Object context) {
+        processSelectExpression(where, context);
     }
 
-    protected void processSelectItem(SelectItem selectItem, final String whereSegment) {
-        processSelectExpression(selectItem.getExpression(), whereSegment);
+    protected void processSelectItem(SelectItem selectItem, final Object context) {
+        processSelectExpression(selectItem.getExpression(), context);
     }
 
     /**
      * Traverse expression wrappers without crossing a SELECT boundary twice.
      */
-    protected void processSelectExpression(Expression expression, final String whereSegment) {
+    protected void processSelectExpression(Expression expression, final Object context) {
         if (expression == null) {
             return;
         }
         JsqlParserAdapter.visitExpression(
-                expression, select -> processSelectBody(select, whereSegment),
-                function -> processFunction(function, whereSegment));
+                expression, select -> processSelectBody(select, context),
+                function -> processFunction(function, context));
     }
 
     /**
@@ -190,24 +189,24 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      *
      * @param function
      */
-    protected void processFunction(Function function, final String whereSegment) {
+    protected void processFunction(Function function, final Object context) {
         ExpressionList<?> parameters = function.getParameters();
         if (parameters != null) {
-            parameters.forEach(expression -> processSelectExpression(expression, whereSegment));
+            parameters.forEach(expression -> processSelectExpression(expression, context));
         }
     }
 
     /**
      * 处理子查询等
      */
-    protected void processOtherFromItem(FromItem fromItem, final String whereSegment) {
+    protected void processOtherFromItem(FromItem fromItem, final Object context) {
         // 去除括号
         while (fromItem instanceof ParenthesedFromItem) {
             fromItem = ((ParenthesedFromItem) fromItem).getFromItem();
         }
         if (fromItem instanceof ParenthesedSelect) {
             Select subSelect = (Select) fromItem;
-            processSelectBody(subSelect, whereSegment);
+            processSelectBody(subSelect, context);
         }
     }
 
@@ -217,14 +216,14 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      * @param subJoin subJoin
      * @return Table subJoin 中的主表
      */
-    private List<Table> processSubJoin(ParenthesedFromItem subJoin, final String whereSegment) {
+    private List<Table> processSubJoin(ParenthesedFromItem subJoin, final Object context) {
         while (subJoin.getJoins() == null && subJoin.getFromItem() instanceof ParenthesedFromItem) {
             subJoin = (ParenthesedFromItem) subJoin.getFromItem();
         }
-        List<Table> tableList = processFromItem(subJoin.getFromItem(), whereSegment);
+        List<Table> tableList = processFromItem(subJoin.getFromItem(), context);
         List<Table> mainTables = new ArrayList<>(tableList);
         if (subJoin.getJoins() != null) {
-            processJoins(mainTables, subJoin.getJoins(), whereSegment);
+            processJoins(mainTables, subJoin.getJoins(), context);
         }
         return mainTables;
     }
@@ -238,7 +237,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      *         <Table>
      *         右连接查询的 Table 列表
      */
-    private List<Table> processJoins(List<Table> mainTables, List<Join> joins, final String whereSegment) {
+    private List<Table> processJoins(List<Table> mainTables, List<Join> joins, final Object context) {
         // join 表达式中最终的主表
         Table mainTable = null;
         // 当前 join 的左表
@@ -253,7 +252,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         Deque<List<Table>> onTableDeque = new LinkedList<>();
         for (Join join : joins) {
             // 先处理原有 ON 中的子查询，避免再次遍历插件追加的条件。
-            join.getOnExpressions().forEach(on -> processSelectExpression(on, whereSegment));
+            join.getOnExpressions().forEach(on -> processSelectExpression(on, context));
             FromItem joinItem = JsqlParserAdapter.getJoinFromItem(join);
 
             // 获取当前 join 的表，subJoint 可以看作是一张表
@@ -262,7 +261,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
                 joinTables = new ArrayList<>();
                 joinTables.add((Table) joinItem);
             } else if (joinItem instanceof ParenthesedFromItem) {
-                joinTables = processSubJoin((ParenthesedFromItem) joinItem, whereSegment);
+                joinTables = processSubJoin((ParenthesedFromItem) joinItem, context);
             }
 
             if (joinTables != null && !joinTables.isEmpty()) {
@@ -305,7 +304,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
                 // 正常 join on 表达式只有一个，立刻处理
                 if (originOnExpressions.size() == 1 && onTables != null) {
                     List<Expression> onExpressions = new LinkedList<>();
-                    onExpressions.add(builderExpression(originOnExpressions.iterator().next(), onTables, whereSegment));
+                    onExpressions.add(builderExpression(originOnExpressions.iterator().next(), onTables, context));
                     join.setOnExpressions(onExpressions);
                     leftTable = mainTable == null ? joinTable : mainTable;
                     continue;
@@ -320,14 +319,14 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
                         if (CollectionUtils.isEmpty(currentTableList)) {
                             onExpressions.add(originOnExpression);
                         } else {
-                            onExpressions.add(builderExpression(originOnExpression, currentTableList, whereSegment));
+                            onExpressions.add(builderExpression(originOnExpression, currentTableList, context));
                         }
                     }
                     join.setOnExpressions(onExpressions);
                 }
                 leftTable = joinTable;
             } else {
-                processOtherFromItem(joinItem, whereSegment);
+                processOtherFromItem(joinItem, context);
                 leftTable = null;
             }
         }
@@ -347,15 +346,14 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     /**
      * 处理条件
      */
-    protected Expression builderExpression(Expression currentExpression, List<Table> tables,
-            final String whereSegment) {
+    protected Expression builderExpression(Expression currentExpression, List<Table> tables, final Object context) {
         // 没有表需要处理直接返回
         if (CollectionUtils.isEmpty(tables)) {
             return currentExpression;
         }
         // 构造每张表的条件
         List<Expression> expressions = tables.stream()
-                .map(item -> buildTableExpression(item, currentExpression, whereSegment)).filter(Objects::nonNull)
+                .map(item -> buildTableExpression(item, currentExpression, context)).filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
         // 没有表需要处理直接返回
@@ -422,9 +420,8 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
      *
      * @param table 表对象
      * @param where 当前where条件
-     * @param whereSegment 所属Mapper对象全路径
+     * @param context SQL 改写上下文，具体类型由子类约定
      * @return 需要拼接的新条件（不会覆盖原有的where条件，只会在原有条件上再加条件），为 null 则不加入新的条件
      */
-    public abstract Expression buildTableExpression(final Table table, final Expression where,
-            final String whereSegment);
+    public abstract Expression buildTableExpression(final Table table, final Expression where, final Object context);
 }

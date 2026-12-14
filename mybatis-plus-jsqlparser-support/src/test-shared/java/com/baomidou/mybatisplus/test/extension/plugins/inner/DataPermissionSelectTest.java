@@ -21,9 +21,12 @@ import org.junit.jupiter.api.Tag;
 @Tag("unit")
 class DataPermissionSelectTest extends InnerInterceptorTestSupport {
 
+    private static final String SKIP_ROLE_FILTER = "example.UserMapper.selectWithoutRoleFilter";
+
     private final DataPermissionInterceptor interceptor = new DataPermissionInterceptor(
             (table, where, mappedStatementId) -> {
-                if (table.getName().startsWith("cte_")) {
+                if (table.getName().startsWith("cte_")
+                        || (SKIP_ROLE_FILTER.equals(mappedStatementId) && "role".equals(table.getName()))) {
                     return null;
                 }
                 String qualifier = table.getAlias() == null ? table.getName() : table.getAlias().getName();
@@ -44,6 +47,9 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerSelectCases() {
+        addSql2(
+                "SELECT (SELECT MAX(id) FROM role) FROM user",
+                "SELECT (SELECT MAX(id) FROM role) FROM user WHERE user.allowed = 1", SKIP_ROLE_FILTER);
         addSql2(
                 "SELECT TRIM(LEADING FROM name) FROM user",
                 "SELECT Trim( LEADING FROM name ) FROM user WHERE user.allowed = 1");
