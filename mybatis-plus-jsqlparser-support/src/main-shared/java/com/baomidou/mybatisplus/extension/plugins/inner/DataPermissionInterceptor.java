@@ -17,7 +17,6 @@ package com.baomidou.mybatisplus.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.core.plugins.InterceptorIgnoreHelper;
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
-import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
 import com.baomidou.mybatisplus.extension.plugins.handler.DataPermissionHandler;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -71,6 +70,9 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
         applySelectPermission(ms.getId(), boundSql);
     }
 
+    /**
+     * 按 Mapper 语句 ID 应用查询的数据权限，并记录处理状态供语句准备阶段读取。
+     */
     private void applySelectPermission(String statementId, BoundSql boundSql) {
         if (InterceptorIgnoreHelper.willIgnoreDataPermission(statementId)) {
             // 自动 count 复制该标记，继承主查询的忽略决定。
@@ -101,6 +103,9 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
         }
     }
 
+    /**
+     * 启用数据权限处理器时，递归过滤 SELECT 及其子查询。
+     */
     @Override
     protected void processSelect(Select select, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
@@ -109,18 +114,12 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     }
 
     /**
-     * update 语句处理
+     * 过滤 UPDATE 的来源子查询，再为目标表追加数据权限条件。
      */
     @Override
     protected void processUpdate(Update update, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
-            JsqlParserAdapter
-                    .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, context));
-            if (update.getUpdateSets() != null) {
-                update.getUpdateSets()
-                        .forEach(set -> set.getValues().forEach(value -> processSelectExpression(value, context)));
-            }
-            processSelectExpression(update.getWhere(), context);
+            processUpdateSubSelect(update, context);
         }
         final Expression sqlSegment = getUpdateOrDeleteExpression(update.getTable(), update.getWhere(), context);
         if (null != sqlSegment) {
@@ -129,14 +128,12 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     }
 
     /**
-     * delete 语句处理
+     * 过滤 DELETE 的来源子查询，再为目标表追加数据权限条件。
      */
     @Override
     protected void processDelete(Delete delete, int index, String sql, Object context) {
         if (dataPermissionHandler != null) {
-            JsqlParserAdapter
-                    .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, context));
-            processSelectExpression(delete.getWhere(), context);
+            processDeleteSubSelect(delete, context);
         }
         final Expression sqlSegment = getUpdateOrDeleteExpression(delete.getTable(), delete.getWhere(), context);
         if (null != sqlSegment) {
@@ -144,6 +141,14 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
         }
     }
 
+    /**
+     * 为 UPDATE 或 DELETE 合并目标表的数据权限条件。
+     *
+     * @param table 目标表
+     * @param where 原 WHERE 条件，可以为 {@code null}
+     * @param context Mapper 语句 ID（{@link String}）
+     * @return 合并后的条件。未配置数据权限处理器时返回 {@code null}
+     */
     protected Expression getUpdateOrDeleteExpression(final Table table, final Expression where, final Object context) {
         return dataPermissionHandler == null ? null : andExpression(table, where, context);
     }
@@ -151,7 +156,7 @@ public class DataPermissionInterceptor extends BaseMultiTableInnerInterceptor im
     /**
      * {@inheritDoc}
      *
-     * @param context Mapper 语句 ID（String）
+     * @param context Mapper 语句 ID（{@link String}）
      */
     @Override
     public Expression buildTableExpression(final Table table, final Expression where, final Object context) {

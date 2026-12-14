@@ -73,6 +73,9 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
         applySelectTenantLine(ms.getId(), boundSql);
     }
 
+    /**
+     * 应用查询的租户过滤，并记录处理状态供语句准备阶段读取。
+     */
     private void applySelectTenantLine(String statementId, BoundSql boundSql) {
         if (InterceptorIgnoreHelper.willIgnoreTenantLine(statementId)) {
             boundSql.setAdditionalParameter(TENANT_LINE_ALREADY_PARSED, false);
@@ -99,11 +102,17 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
         }
     }
 
+    /**
+     * 递归应用 SELECT 及其子查询的租户过滤。
+     */
     @Override
     protected void processSelect(Select select, int index, String sql, Object context) {
         processSelectBody(select, context);
     }
 
+    /**
+     * 按配置补齐目标租户列和值，并过滤 INSERT 中读取的来源表。
+     */
     @Override
     protected void processInsert(Insert insert, int index, String sql, Object context) {
         String tableName = insert.getTable().getName();
@@ -141,13 +150,16 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
                 .processWithItemsList(insert.getWithItemsList(), withItem -> processSelectBody(withItem, context));
         List<UpdateSet> duplicateUpdateSets = insert.getDuplicateUpdateSets();
         if (CollectionUtils.isNotEmpty(duplicateUpdateSets)) {
-            duplicateUpdateSets.forEach(set -> set.getValues().forEach(ex -> processSelectExpression(ex, context)));
+            processUpdateSetSubSelect(duplicateUpdateSets, context);
             if (appendTenant && !tenantLineHandler.ignoreTable(tableName)) {
                 duplicateUpdateSets.add(new UpdateSet(new Column(tenantIdColumn), tenantLineHandler.getTenantId()));
             }
         }
     }
 
+    /**
+     * 为 VALUES 的每一行追加租户值。例如目标列补上 {@code tenant_id} 后，将 {@code VALUES (10), (20)} 改为 {@code VALUES (10, 1), (20, 1)}。
+     */
     private void appendTenantValues(ExpressionList<Expression> expressions, Expression tenantId) {
         if (expressions instanceof ParenthesedExpressionList || expressions.isEmpty()) {
             expressions.add(tenantId);
@@ -170,7 +182,7 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * update 语句处理
+     * 过滤 UPDATE 的来源子查询，再为目标表追加租户条件。
      */
     @Override
     protected void processUpdate(Update update, int index, String sql, Object context) {
@@ -179,20 +191,12 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
             // 过滤退出执行
             return;
         }
-        JsqlParserAdapter
-                .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, context));
-        List<UpdateSet> sets = update.getUpdateSets();
-        if (!CollectionUtils.isEmpty(sets)) {
-            sets.forEach(us -> us.getValues().forEach(ex -> {
-                processSelectExpression(ex, context);
-            }));
-        }
-        processSelectExpression(update.getWhere(), context);
+        processUpdateSubSelect(update, context);
         update.setWhere(this.andExpression(table, update.getWhere(), context));
     }
 
     /**
-     * delete 语句处理
+     * 过滤 DELETE 的来源子查询，再为目标表追加租户条件。
      */
     @Override
     protected void processDelete(Delete delete, int index, String sql, Object context) {
@@ -200,12 +204,13 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
             // 过滤退出执行
             return;
         }
-        JsqlParserAdapter
-                .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, context));
-        processSelectExpression(delete.getWhere(), context);
+        processDeleteSubSelect(delete, context);
         delete.setWhere(this.andExpression(delete.getTable(), delete.getWhere(), context));
     }
 
+    /**
+     * 判断查询是否包含 JOIN 并显式投影列。此时使用租户值可避免未限定的租户列引用产生歧义。
+     */
     private boolean isJoinedProjection(PlainSelect select) {
         List<SelectItem<?>> items = select.getSelectItems();
         return CollectionUtils.isNotEmpty(select.getJoins())
@@ -213,16 +218,20 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * 处理需要追加目标租户列的 INSERT ... SELECT。先补齐目标租户投影，再过滤来源表。
+     * 先在 SELECT 列表中补齐目标租户列所需的值，再给来源表加租户过滤。例如 {@code INSERT INTO dst (id) SELECT id FROM src} 的来源查询改写为
+     * {@code SELECT id, tenant_id FROM src WHERE tenant_id = 1}。
      *
      * @param selectBody 插入数据的来源查询
-     * @param context 由调用方传入并交给子类处理的上下文
+     * @param context SQL 改写上下文，传给查询遍历及其扩展方法
      */
     protected void processInsertSelect(Select selectBody, final Object context) {
         appendInsertSelectItem(selectBody, false);
         processSelectBody(selectBody, context);
     }
 
+    /**
+     * 为各 SELECT 分支追加租户列或租户值。派生表追加租户值时使用 {@code 1 AS tenant_id} 这样的投影， 供外层 SELECT 通过 {@code tenant_id} 引用。
+     */
     private void appendInsertSelectItem(Select selectBody, boolean derivedTable) {
         if (selectBody instanceof PlainSelect) {
             PlainSelect plainSelect = (PlainSelect) selectBody;
@@ -248,9 +257,9 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * 追加 SelectItem
+     * 在显式投影中追加租户列。单独使用通配符时沿用原投影。
      *
-     * @param selectItems SelectItem
+     * @param selectItems 来源查询的投影项
      */
     protected void appendSelectItem(List<SelectItem<?>> selectItems) {
         if (CollectionUtils.isEmpty(selectItems)) {
@@ -267,17 +276,13 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * 租户字段别名设置
-     * <p>
-     * tenantId 或 tableAlias.tenantId
-     * </p>
+     * 构建租户列引用。表有别名时使用该别名限定列名。
      *
-     * @param table 表对象
-     * @return 字段
+     * @param table 租户条件所属的表
+     * @return 租户列引用
      */
     protected Column getAliasColumn(Table table) {
         StringBuilder column = new StringBuilder();
-        // todo 该起别名就要起别名,禁止修改此处逻辑
         if (table.getAlias() != null) {
             column.append(table.getAlias().getName()).append(StringPool.DOT);
         }
@@ -292,13 +297,12 @@ public class TenantLineInnerInterceptor extends BaseMultiTableInnerInterceptor i
     }
 
     /**
-     * 构建租户条件表达式
+     * 为参与租户过滤的表生成租户等值条件。
      *
-     * @param table 表对象
-     * @param where 当前where条件
-     * @param context SQL 改写上下文，租户条件生成时不使用
-     * @return 租户条件表达式
-     * @see BaseMultiTableInnerInterceptor#buildTableExpression(Table, Expression, Object)
+     * @param table 待过滤的表
+     * @param where 原 WHERE 或 ON 条件，生成租户条件时不使用
+     * @param context SQL 改写上下文，生成租户条件时不使用
+     * @return 租户等值条件。表被忽略时返回 {@code null}
      */
     @Override
     public Expression buildTableExpression(final Table table, final Expression where, final Object context) {

@@ -29,7 +29,10 @@ import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
 import net.sf.jsqlparser.expression.operators.conditional.XorExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.select.*;
+import net.sf.jsqlparser.statement.update.Update;
+import net.sf.jsqlparser.statement.update.UpdateSet;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -55,7 +58,11 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     private ExpressionAppendMode expressionAppendMode = ExpressionAppendMode.LAST;
 
     /**
-     * 先处理查询主体，再遍历当前查询的 WITH 列表中的 SELECT 定义。
+     * 先处理 SELECT 主体，再处理 {@code WITH cte AS (SELECT ...)} 中的查询。 遇到 {@code SELECT ... UNION ALL SELECT ...} 时，逐个处理 UNION
+     * 的分支。
+     *
+     * @param selectBody 查询主体，可以为 {@code null}
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processSelectBody(Select selectBody, final Object context) {
         if (selectBody == null) {
@@ -77,7 +84,58 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * delete update 语句 where 处理
+     * 按 WITH、SET、WHERE 的顺序处理下例中三个括号内的 SELECT。目标表的 WHERE 条件由子类追加。 <pre>{@code
+     * WITH enabled AS (SELECT id FROM account WHERE active = 1)
+     * UPDATE employee
+     * SET quota = (SELECT MAX(amount) FROM allowance)
+     * WHERE account_id IN (SELECT id FROM enabled)
+     * }</pre>
+     *
+     * @param update 待处理的 UPDATE 语句
+     * @param context SQL 改写上下文，原样传给子类
+     */
+    protected void processUpdateSubSelect(Update update, Object context) {
+        JsqlParserAdapter
+                .processWithItemsList(update.getWithItemsList(), withItem -> processSelectBody(withItem, context));
+        processUpdateSetSubSelect(update.getUpdateSets(), context);
+        processSelectExpression(update.getWhere(), context);
+    }
+
+    /**
+     * 先处理 WITH 中的 SELECT，再处理 WHERE 中的 SELECT。目标表的 WHERE 条件由子类追加。 <pre>{@code
+     * WITH expired AS (SELECT id FROM account WHERE active = 0)
+     * DELETE FROM employee WHERE account_id IN (SELECT id FROM expired)
+     * }</pre>
+     *
+     * @param delete 待处理的 DELETE 语句
+     * @param context SQL 改写上下文，原样传给子类
+     */
+    protected void processDeleteSubSelect(Delete delete, Object context) {
+        JsqlParserAdapter
+                .processWithItemsList(delete.getWithItemsList(), withItem -> processSelectBody(withItem, context));
+        processSelectExpression(delete.getWhere(), context);
+    }
+
+    /**
+     * 处理赋值等号右侧的子查询。例如 {@code SET quota = (SELECT MAX(amount) FROM allowance)}， 或
+     * {@code ON DUPLICATE KEY UPDATE quota = (SELECT MAX(amount) FROM allowance)}。
+     *
+     * @param updateSets 赋值列表，可以为 {@code null}
+     * @param context SQL 改写上下文，原样传给子类
+     */
+    protected void processUpdateSetSubSelect(List<UpdateSet> updateSets, Object context) {
+        if (updateSets != null) {
+            updateSets.forEach(set -> set.getValues().forEach(value -> processSelectExpression(value, context)));
+        }
+    }
+
+    /**
+     * 将单表的过滤条件与原条件通过 AND 合并。例如将 {@code WHERE id = 2} 改为 {@code WHERE id = 2 AND tenant_id = 1}。
+     *
+     * @param table 待过滤的表
+     * @param where 原 WHERE 条件，可以为 {@code null}
+     * @param context SQL 改写上下文，原样传给子类
+     * @return 合并后的条件。子类未提供过滤条件时返回原条件
      */
     protected Expression andExpression(Table table, Expression where, final Object context) {
         //获得where条件表达式
@@ -96,7 +154,11 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理 PlainSelect
+     * 先遍历 SELECT 列表、WHERE、HAVING 和 ORDER BY 中的子查询，再处理 FROM 和 JOIN。 例如 {@code FROM a LEFT JOIN b ON a.id = b.a_id}，b
+     * 的过滤条件追加到 ON，a 的过滤条件追加到 WHERE。
+     *
+     * @param plainSelect 当前查询
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processPlainSelect(final PlainSelect plainSelect, final Object context) {
         //#3087 github
@@ -130,12 +192,10 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         }
     }
 
+    /**
+     * 处理 FROM 来源并收集需要在当前层追加条件的表。派生表查询在自身层级处理。
+     */
     private List<Table> processFromItem(FromItem fromItem, final Object context) {
-        // 处理括号括起来的表达式
-        //        while (fromItem instanceof ParenthesedFromItem) {
-        //            fromItem = ((ParenthesedFromItem) fromItem).getFromItem();
-        //        }
-
         List<Table> mainTables = new ArrayList<>();
         // 无 join 时的处理逻辑
         if (fromItem instanceof Table) {
@@ -153,21 +213,30 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理 WHERE 表达式内的子查询，包括函数、CASE、BETWEEN 和 IN 两侧的嵌套表达式。
+     * 处理 {@code WHERE id IN (SELECT account_id FROM employee)} 中括号内的 SELECT。
      *
-     * @param where WHERE 条件
-     * @param context 由调用方传入并交给子类处理的上下文
+     * @param where 原 WHERE 条件，可以为 {@code null}
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processWhereSubSelect(Expression where, final Object context) {
         processSelectExpression(where, context);
     }
 
+    /**
+     * 处理 {@code SELECT id, (SELECT MAX(amount) FROM allowance) FROM employee} 中的第二个查询列。
+     *
+     * @param selectItem 当前投影项
+     * @param context SQL 改写上下文，原样传给子类
+     */
     protected void processSelectItem(SelectItem selectItem, final Object context) {
         processSelectExpression(selectItem.getExpression(), context);
     }
 
     /**
-     * Traverse expression wrappers without crossing a SELECT boundary twice.
+     * 遍历表达式中的函数和子查询。遇到 SELECT 时，交给查询遍历逻辑继续处理。
+     *
+     * @param expression 待遍历的表达式，可以为 {@code null}
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processSelectExpression(Expression expression, final Object context) {
         if (expression == null) {
@@ -179,15 +248,10 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理函数
-     * <p>
-     * 支持: 1. select fun(args..) 2. select fun1(fun2(args..),args..)
-     * <p>
-     * <p>
-     * fixed gitee pulls/141
-     * </p>
+     * 递归处理函数参数。例如 {@code COALESCE((SELECT MAX(amount) FROM allowance), 0)} 中的 SELECT。
      *
-     * @param function
+     * @param function 待遍历的函数
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processFunction(Function function, final Object context) {
         ExpressionList<?> parameters = function.getParameters();
@@ -197,7 +261,10 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理子查询等
+     * 在派生表内部处理来源查询，例如 {@code FROM (SELECT id FROM employee) e} 中的 SELECT。
+     *
+     * @param fromItem 表来源
+     * @param context SQL 改写上下文，原样传给子类
      */
     protected void processOtherFromItem(FromItem fromItem, final Object context) {
         // 去除括号
@@ -211,10 +278,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理 sub join
-     *
-     * @param subJoin subJoin
-     * @return Table subJoin 中的主表
+     * 处理括号内的 FROM 和 JOIN，返回仍需在外层追加条件的表。 只展开没有 JOIN 的括号层，保留各层的连接关系。
      */
     private List<Table> processSubJoin(ParenthesedFromItem subJoin, final Object context) {
         while (subJoin.getJoins() == null && subJoin.getFromItem() instanceof ParenthesedFromItem) {
@@ -229,13 +293,12 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理 joins
+     * 依次处理 JOIN 的来源和 ON 表达式，将适用的表条件追加到 ON。
      *
-     * @param mainTables 可以为 null
-     * @param joins join 集合
-     * @return List
-     *         <Table>
-     *         右连接查询的 Table 列表
+     * @param mainTables 待在 WHERE 中追加条件的主表列表，会随连接类型更新
+     * @param joins 当前层级的 JOIN 列表
+     * @param context SQL 改写上下文，原样传给子类
+     * @return 更新后的主表列表
      */
     private List<Table> processJoins(List<Table> mainTables, List<Join> joins, final Object context) {
         // join 表达式中最终的主表
@@ -335,8 +398,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * USING has no ON expression to extend. Retain its inner-join tables for the next ON clause or the final WHERE,
-     * preserving USING's merged result columns.
+     * 判断连接是否为带 USING 的内连接。将涉及的表留给后续 ON 或 WHERE 处理，可保留 USING 对同名列的合并。
      */
     private boolean isInnerUsingJoin(Join join) {
         return CollectionUtils.isNotEmpty(join.getUsingColumns()) && !join.isLeft() && !join.isRight() && !join.isFull()
@@ -344,7 +406,12 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 处理条件
+     * 逐表构建过滤条件并通过 AND 合并，再与原 WHERE 或 ON 条件合并。
+     *
+     * @param currentExpression 原 WHERE 或 ON 条件，可以为 {@code null}
+     * @param tables 待追加过滤条件的表
+     * @param context SQL 改写上下文，原样传给子类
+     * @return 合并后的条件。没有新增过滤条件时返回原条件
      */
     protected Expression builderExpression(Expression currentExpression, List<Table> tables, final Object context) {
         // 没有表需要处理直接返回
@@ -381,24 +448,21 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
     }
 
     /**
-     * 判断原条件表达式在与 {@code AND} 组合时是否需要加括号
-     * <p>
-     * 不只是 {@code OR},{@code XOR} 的优先级同样低于 {@code AND}.如果直接追加 {@code AND tenant_id = 1}, 数据库会按
-     * {@code WHERE 1 XOR (0 AND tenant_id = 1)} 计算,租户或数据权限条件被短路,从而读到、修改或删除 租户与权限范围之外的数据.
+     * 判断表达式与 AND 合并前是否需要加括号，以保留 OR 和 XOR 原有的求值顺序。
      *
-     * @param expression 原条件表达式
-     * @return 需要加括号返回 {@code true}
+     * @param expression 待判断的表达式
+     * @return 优先级低于 AND 时返回 {@code true}
      */
     protected boolean isLowPrecedence(Expression expression) {
         return expression instanceof OrExpression || expression instanceof XorExpression;
     }
 
     /**
-     * 追加表达式，默认追加到后面，可以配置变量 {@link #expressionAppendMode} 来控制追加到前面还是后面
+     * 将原条件与新增条件通过 AND 合并，并按配置决定新增条件的位置。
      *
-     * @param currentExpression 原sql的条件表达式
-     * @param injectExpression 注入的表达式
-     * @return 追加了条件的完整表达式(where条件 / on条件)
+     * @param currentExpression 原 WHERE 或 ON 条件
+     * @param injectExpression 新增过滤条件
+     * @return 合并后的条件
      * @since 3.5.11
      */
     protected Expression appendExpression(Expression currentExpression, Expression injectExpression) {
@@ -411,17 +475,20 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         }
     }
 
+    /**
+     * 为优先级低于 AND 的表达式加括号。
+     */
     private Expression groupForAnd(Expression expression) {
         return isLowPrecedence(expression) ? JsqlParserAdapter.wrap(expression) : expression;
     }
 
     /**
-     * 构建数据库表的查询条件
+     * 由子类为当前表生成过滤条件。
      *
-     * @param table 表对象
-     * @param where 当前where条件
+     * @param table 待过滤的表
+     * @param where 原 WHERE 或 ON 条件，可以为 {@code null}
      * @param context SQL 改写上下文，具体类型由子类约定
-     * @return 需要拼接的新条件（不会覆盖原有的where条件，只会在原有条件上再加条件），为 null 则不加入新的条件
+     * @return 要追加的过滤条件。返回 {@code null} 时跳过当前表
      */
     public abstract Expression buildTableExpression(final Table table, final Expression where, final Object context);
 }
