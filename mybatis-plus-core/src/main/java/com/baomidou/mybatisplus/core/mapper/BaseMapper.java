@@ -319,7 +319,14 @@ public interface BaseMapper<T> extends Mapper<T> {
      * @param throwEx boolean 参数，为true如果存在多个结果直接抛出异常
      */
     default T selectOne(Wrapper<T> queryWrapper, boolean throwEx) {
-        List<T> results = this.selectList(queryWrapper, new RowBounds(0, 2));
+        // wrapper.last(...) 已在 SQL 末尾拼接片段（如 limit 1）时不能再叠加
+        // RowBounds 物理分页，否则会生成 limit 1 limit 2 之类的非法 SQL，
+        // 或被拦截器解析后丢弃 last 的限制。此时回退为不改写 SQL 的查询，
+        // 结果条数仍按下方逻辑判断，语义与叠加 RowBounds 前一致。
+        String lastSql = queryWrapper == null ? null : queryWrapper.getLastSql();
+        List<T> results = StringUtils.isNotBlank(lastSql)
+                ? this.selectList(queryWrapper)
+                : this.selectList(queryWrapper, new RowBounds(0, 2));
         int size = results.size();
         if (size == 1) {
             return results.get(0);

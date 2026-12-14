@@ -1169,6 +1169,23 @@ class H2UserTest extends H2TestSupport {
     }
 
     @Test
+    void selectOneWithLastLimitDoesNotAppendRowBoundsLimit() {
+        // 回归 #7407：selectOne 叠加 RowBounds(0, 2) 会与 last("limit 1")
+        // 拼成双 LIMIT。带 last 时应回退为不改写 SQL 的查询。
+        assertThat(userService.list().size() > 2).isTrue();
+        H2User one = userService.getBaseMapper()
+                .selectOne(Wrappers.<H2User>lambdaQuery().orderByAsc(H2User::getTestId).last("limit 1"));
+        assertThat(one).isNotNull();
+        // last 限制大于 1 时仍应按多结果语义抛异常
+        assertThatThrownBy(() -> userService.getBaseMapper()
+                .selectOne(Wrappers.<H2User>lambdaQuery().orderByAsc(H2User::getTestId).last("limit 2")))
+                .isInstanceOf(TooManyResultsException.class);
+        assertThat(userService.getBaseMapper()
+                .selectOne(Wrappers.<H2User>lambdaQuery().orderByAsc(H2User::getTestId).last("limit 2"), false))
+                .isNotNull();
+    }
+
+    @Test
     void selectOneRowBoundsDoesNotPoisonLocalCache() {
         QueryWrapper<H2User> query = Wrappers.<H2User>query().orderByAsc("test_id");
         try (SqlSession sqlSession = sqlSessionFactory.openSession()) {

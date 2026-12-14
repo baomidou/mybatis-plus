@@ -60,6 +60,16 @@ public abstract class Wrapper<T> implements ISqlSegment {
     }
 
     /**
+     * 获取 last 方法拼接的 SQL 片段（不含前导空格时以原样返回）。
+     * OGNL 属性 {@code lastSql} 按 JavaBean 规则解析到此方法。
+     *
+     * @return last SQL 片段，未设置时返回 {@code null}
+     */
+    public String getLastSql() {
+        return null;
+    }
+
+    /**
      * 获取 MergeSegments
      */
     public abstract MergeSegments getExpression();

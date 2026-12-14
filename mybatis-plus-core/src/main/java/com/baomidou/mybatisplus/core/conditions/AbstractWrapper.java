@@ -687,6 +687,14 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
     }
 
     @Override
+    public String getLastSql() {
+        if (StringUtils.isNotBlank(lastSql.getStringValue())) {
+            return lastSql.getStringValue();
+        }
+        return null;
+    }
+
+    @Override
     public MergeSegments getExpression() {
         return expression;
     }
