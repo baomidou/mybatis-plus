@@ -1,14 +1,24 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
+import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import org.apache.ibatis.logging.Log;
+import org.apache.ibatis.logging.LogFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * 验证分页拦截器生成的 COUNT SQL 和排序 SQL。
@@ -20,6 +30,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PaginationInnerInterceptorSqlTest {
 
     private final PaginationInnerInterceptor interceptor = new PaginationInnerInterceptor();
+
+    @ParameterizedTest
+    @ValueSource(strings = {"(SELECT * FROM user)", "VALUES (1), (2)"})
+    void wrapsNonPlainSelectsWithoutWarnings(String sql) {
+        Log log = mock(Log.class);
+        try (var logs = mockStatic(LogFactory.class)) {
+            logs.when(() -> LogFactory.getLog(PaginationInnerInterceptor.class)).thenReturn(log);
+            assertThat(new PaginationInnerInterceptor().autoCountSql(new Page<>(), sql))
+                    .isEqualTo("SELECT COUNT(*) FROM (" + sql + ") TOTAL");
+            verifyNoInteractions(log);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"select * from user order by id limit ?", "SELECT * FROM user ORDER BY id OFFSET ? ROWS",
+            "SELECT * FROM user ORDER BY id FETCH FIRST 5 ROWS ONLY",
+            "SELECT * FROM user ORDER BY id OFFSET ? ROWS FETCH NEXT ? ROWS ONLY",
+            "SELECT TOP 5 * FROM user ORDER BY id", "SELECT * FROM user ORDER BY id LIMIT 2 BY role_id"})
+    void wrapsRowLimitedQueriesWithoutRemovingOrderBy(String sql) {
+        assertCountSql(sql, "SELECT COUNT(*) FROM (" + sql + ") TOTAL");
+    }
 
     // COUNT 可以移除未被 WHERE 引用且 ON 不含绑定参数的 LEFT JOIN。
     @Test
@@ -64,6 +95,26 @@ class PaginationInnerInterceptorSqlTest {
                 SELECT COUNT(*) AS total FROM user u \
                 LEFT JOIN role r ON r.id = u.role_id \
                 WHERE u.xax = ? AND r.cc = ? AND r.qq = ?""");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LEFT SEMI JOIN role r ON r.id = u.role_id", "LEFT JOIN (SELECT id FROM role) ON 1 = 1",
+            "LEFT JOIN `role` ON role.id = u.role_id WHERE role.status = ?",
+            "LEFT JOIN role r ON r.id = u.role_id WHERE `r`.status = ?",
+            "LEFT JOIN \"role\" \"r\" ON r.id = u.role_id WHERE r.status = ?"})
+    void retainsRequiredLeftJoins(String join) {
+        assertCountSql("SELECT * FROM user u " + join, "SELECT COUNT(*) AS total FROM user u " + join);
+    }
+
+    @Test
+    void retainsLeftJoinWithSquareBracketQuotedAlias() throws JSQLParserException {
+        String join = "LEFT JOIN [role] [r] ON r.id = u.role_id WHERE r.status = ?";
+        String sql = "SELECT * FROM user u " + join;
+        try (var parser = mockStatic(JsqlParserGlobal.class)) {
+            parser.when(() -> JsqlParserGlobal.parse(sql))
+                    .thenReturn(CCJSqlParserUtil.parse(sql, p -> p.withSquareBracketQuotation(true)));
+            assertCountSql(sql, "SELECT COUNT(*) AS total FROM user u " + join);
+        }
     }
 
     // 在这些未被 WHERE 引用的 JOIN 中，保留带绑定参数的子查询。
@@ -138,6 +189,18 @@ class PaginationInnerInterceptorSqlTest {
         assertCountSql(ranked + " ORDER BY a.id", "SELECT COUNT(*) FROM (" + ranked + ") TOTAL");
     }
 
+    @Test
+    void removesNamedWindowsOnlyWhenSafe() {
+        String projection = "ROW_NUMBER() OVER w AS rn FROM user u LEFT JOIN role r ON r.id = u.role_id "
+                + "WINDOW w AS (ORDER BY r.name)";
+        assertCountSql("SELECT " + projection, "SELECT COUNT(*) AS total FROM user u");
+        assertCountSql(
+                "SELECT DISTINCT " + projection, "SELECT COUNT(*) FROM (SELECT DISTINCT " + projection + ") TOTAL");
+
+        String ranked = "SELECT ROW_NUMBER() OVER w AS rn FROM user WHERE id > ? WINDOW w AS (ORDER BY COALESCE(name, ?))";
+        assertCountSql(ranked + " ORDER BY id", "SELECT COUNT(*) FROM (" + ranked + ") TOTAL");
+    }
+
     // 普通列排序不影响计数，生成 COUNT SQL 时可以移除。
     @Test
     void removesUnparameterizedOrderByFromCount() {
@@ -173,6 +236,13 @@ class PaginationInnerInterceptorSqlTest {
         assertCountSql(
                 "with A as (select * from class) select * from A",
                 "WITH A AS (SELECT * FROM class) SELECT COUNT(*) AS total FROM A");
+    }
+
+    @Test
+    void prependsPageOrdersOutsideParenthesizedSelect() {
+        assertOrderBySql(
+                "(SELECT * FROM user ORDER BY name) ORDER BY id",
+                "(SELECT * FROM user ORDER BY name) ORDER BY age DESC, id", OrderItem.desc("age"));
     }
 
     // 分页排序追加到 CTE 外层查询。

@@ -32,6 +32,7 @@ import lombok.NoArgsConstructor;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.*;
@@ -271,10 +272,15 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
         try {
             Select select = (Select) JsqlParserGlobal.parse(sql);
             // https://github.com/baomidou/mybatis-plus/issues/3920  分页增加union语法支持
-            if (select instanceof SetOperationList) {
+            if (!(select instanceof PlainSelect)) {
                 return lowLevelCountSql(sql);
             }
             PlainSelect plainSelect = (PlainSelect) select;
+            // 按原查询限定的行数计数，保留 OFFSET / FETCH 等依赖的排序。
+            if (plainSelect.getLimit() != null || plainSelect.getOffset() != null || plainSelect.getFetch() != null
+                    || plainSelect.getTop() != null || plainSelect.getLimitBy() != null) {
+                return lowLevelCountSql(sql);
+            }
 
             // 优化 order by 在非分组情况下
             List<OrderByElement> orderBy = plainSelect.getOrderByElements();
@@ -307,6 +313,15 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                     return lowLevelCountSql(select.toString());
                 }
             }
+            // 仅在替换原查询投影时移除 WINDOW，保留带绑定参数的窗口定义。
+            if (CollectionUtils.isNotEmpty(plainSelect.getWindowDefinitions())) {
+                for (WindowDefinition window : plainSelect.getWindowDefinitions()) {
+                    if (window.toString().contains(StringPool.QUESTION_MARK)) {
+                        return lowLevelCountSql(select.toString());
+                    }
+                }
+                plainSelect.setWindowDefinitions(null);
+            }
 
             // 包含 join 连表,进行判断是否移除 join 连表
             if (optimizeJoin && page.optimizeJoinOfCountSql()) {
@@ -315,10 +330,9 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                     boolean canRemoveJoin = true;
                     String whereS = Optional.ofNullable(plainSelect.getWhere()).map(Expression::toString)
                             .orElse(StringPool.EMPTY);
-                    // 不区分大小写
-                    whereS = whereS.toLowerCase(Locale.ROOT);
+                    whereS = normalizeJoinReference(whereS);
                     for (Join join : joins) {
-                        if (!join.isLeft()) {
+                        if (!join.isLeft() || join.isSemi()) {
                             canRemoveJoin = false;
                             break;
                         }
@@ -330,17 +344,15 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                                     + StringPool.DOT;
                         } else if (rightItem instanceof ParenthesedSelect) {
                             ParenthesedSelect subSelect = (ParenthesedSelect) rightItem;
-                            /* 如果 left join 是子查询，并且子查询里包含 ?(代表有入参) 或者 where 条件里包含使用 join 的表的字段作条件,就不移除 join */
-                            if (subSelect.toString().contains(StringPool.QUESTION_MARK)) {
+                            // 无别名或带绑定参数的子查询不能移除
+                            if (subSelect.getAlias() == null
+                                    || subSelect.toString().contains(StringPool.QUESTION_MARK)) {
                                 canRemoveJoin = false;
                                 break;
                             }
                             str = subSelect.getAlias().getName() + StringPool.DOT;
                         }
-                        // 不区分大小写
-                        str = str.toLowerCase(Locale.ROOT);
-
-                        if (whereS.contains(str)) {
+                        if (whereS.contains(normalizeJoinReference(str))) {
                             /* 如果 where 条件里包含使用 join 的表的字段作条件,就不移除 join */
                             canRemoveJoin = false;
                             break;
@@ -352,6 +364,9 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                                 canRemoveJoin = false;
                                 break;
                             }
+                        }
+                        if (!canRemoveJoin) {
+                            break;
                         }
                     }
 
@@ -372,6 +387,10 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
             logger.warn("optimize this sql to a count sql has error, sql:\"" + sql + "\", exception:\n" + e);
         }
         return lowLevelCountSql(sql);
+    }
+
+    private String normalizeJoinReference(String sql) {
+        return sql.replace("`", "").replace("\"", "").replace("[", "").replace("]", "").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -405,6 +424,11 @@ public class PaginationInnerInterceptor implements InnerInterceptor {
                 List<OrderByElement> orderByElementsReturn = addOrderByElements(orderList, orderByElements);
                 setOperationList.setOrderByElements(orderByElementsReturn);
                 return setOperationList.toString();
+            } else if (selectBody instanceof ParenthesedSelect) {
+                ParenthesedSelect parenthesedSelect = (ParenthesedSelect) selectBody;
+                List<OrderByElement> orderByElements = parenthesedSelect.getOrderByElements();
+                parenthesedSelect.setOrderByElements(addOrderByElements(orderList, orderByElements));
+                return parenthesedSelect.toString();
             } else {
                 return originalSql;
             }
