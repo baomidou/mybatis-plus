@@ -1,8 +1,8 @@
 diff --git a/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java b/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
-index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..36d34dbbe3859072a2887b55df0c7df3d3b750ed 100644
+index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..08edbc4fdffe41bfebf5e567efc6c4046842da54 100644
 --- a/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
 +++ b/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
-@@ -1,22 +1,25 @@
+@@ -1,22 +1,24 @@
  /*
 - *    Copyright 2009-2024 the original author or authors.
 + * Copyright (c) 2011-2025, baomidou (jobob@qq.com).
@@ -34,12 +34,11 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..36d34dbbe3859072a2887b55df0c7df3
  import org.apache.ibatis.builder.BaseBuilder;
  import org.apache.ibatis.builder.BuilderException;
 +import org.apache.ibatis.builder.xml.XMLConfigBuilder;
-+import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 +import org.apache.ibatis.builder.xml.XMLMapperEntityResolver;
  import org.apache.ibatis.datasource.DataSourceFactory;
  import org.apache.ibatis.executor.ErrorContext;
  import org.apache.ibatis.executor.loader.ProxyFactory;
-@@ -33,11 +36,7 @@ import org.apache.ibatis.reflection.MetaClass;
+@@ -33,11 +35,7 @@ import org.apache.ibatis.reflection.MetaClass;
  import org.apache.ibatis.reflection.ReflectorFactory;
  import org.apache.ibatis.reflection.factory.ObjectFactory;
  import org.apache.ibatis.reflection.wrapper.ObjectWrapperFactory;
@@ -52,7 +51,7 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..36d34dbbe3859072a2887b55df0c7df3
  import org.apache.ibatis.transaction.TransactionFactory;
  import org.apache.ibatis.type.JdbcType;
  
-@@ -47,51 +46,53 @@ import java.util.Properties;
+@@ -47,51 +45,53 @@ import java.util.Properties;
  import javax.sql.DataSource;
  
  /**
@@ -121,7 +120,16 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..36d34dbbe3859072a2887b55df0c7df3
              Properties props) {
          super(newConfig(configClass));
          ErrorContext.instance().resource("SQL Mapper Configuration");
-@@ -268,13 +269,14 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -139,7 +139,7 @@ public class XMLConfigBuilder extends BaseBuilder {
+         }
+         Properties props = context.getChildrenAsProperties();
+         // Check that all settings are known to the configuration class
+-        MetaClass metaConfig = MetaClass.forClass(Configuration.class, localReflectorFactory);
++        MetaClass metaConfig = MetaClass.forClass(configuration.getClass(), localReflectorFactory);
+         for (Object key : props.keySet()) {
+             if (!metaConfig.hasSetter(String.valueOf(key))) {
+                 throw new BuilderException(
+@@ -268,13 +268,14 @@ public class XMLConfigBuilder extends BaseBuilder {
          configuration.setProxyFactory((ProxyFactory) createInstance(props.getProperty("proxyFactory")));
          configuration.setLazyLoadingEnabled(booleanValueOf(props.getProperty("lazyLoadingEnabled"), false));
          configuration.setAggressiveLazyLoading(booleanValueOf(props.getProperty("aggressiveLazyLoading"), false));
@@ -137,18 +145,40 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..36d34dbbe3859072a2887b55df0c7df3
          configuration.setSafeRowBoundsEnabled(booleanValueOf(props.getProperty("safeRowBoundsEnabled"), false));
          configuration.setLocalCacheScope(LocalCacheScope.valueOf(props.getProperty("localCacheScope", "SESSION")));
          configuration.setJdbcTypeForNull(JdbcType.valueOf(props.getProperty("jdbcTypeForNull", "OTHER")));
-@@ -294,6 +296,10 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -294,6 +295,12 @@ public class XMLConfigBuilder extends BaseBuilder {
                  booleanValueOf(props.getProperty("argNameBasedConstructorAutoMapping"), false));
          configuration.setDefaultSqlProviderType(resolveClass(props.getProperty("defaultSqlProviderType")));
          configuration.setNullableOnForEach(booleanValueOf(props.getProperty("nullableOnForEach"), false));
 +        // TODO 这里改变了原生行为
 +        configuration.setMapUnderscoreToCamelCase(booleanValueOf(props.getProperty("mapUnderscoreToCamelCase"), true));
-+        ((MybatisConfiguration) configuration)
-+                .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
++        if (configuration instanceof MybatisConfiguration) {
++            ((MybatisConfiguration) configuration)
++                    .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
++        }
      }
  
      private void environmentsElement(XNode context) throws Exception {
-@@ -441,5 +447,4 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -402,15 +409,15 @@ public class XMLConfigBuilder extends BaseBuilder {
+                 if (resource != null && url == null && mapperClass == null) {
+                     ErrorContext.instance().resource(resource);
+                     try (InputStream inputStream = Resources.getResourceAsStream(resource)) {
+-                        XMLMapperBuilder mapperParser = new XMLMapperBuilder(inputStream, configuration, resource,
+-                                configuration.getSqlFragments());
++                        MybatisXMLMapperBuilder mapperParser = new MybatisXMLMapperBuilder(inputStream, configuration,
++                                resource, configuration.getSqlFragments());
+                         mapperParser.parse();
+                     }
+                 } else if (resource == null && url != null && mapperClass == null) {
+                     ErrorContext.instance().resource(url);
+                     try (InputStream inputStream = Resources.getUrlAsStream(url)) {
+-                        XMLMapperBuilder mapperParser = new XMLMapperBuilder(inputStream, configuration, url,
+-                                configuration.getSqlFragments());
++                        MybatisXMLMapperBuilder mapperParser = new MybatisXMLMapperBuilder(inputStream, configuration,
++                                url, configuration.getSqlFragments());
+                         mapperParser.parse();
+                     }
+                 } else if (resource == null && url == null && mapperClass != null) {
+@@ -441,5 +448,4 @@ public class XMLConfigBuilder extends BaseBuilder {
              throw new BuilderException("Failed to create a new Configuration instance.", ex);
          }
      }

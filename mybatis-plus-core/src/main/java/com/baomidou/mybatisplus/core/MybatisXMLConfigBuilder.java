@@ -18,7 +18,6 @@ package com.baomidou.mybatisplus.core;
 import org.apache.ibatis.builder.BaseBuilder;
 import org.apache.ibatis.builder.BuilderException;
 import org.apache.ibatis.builder.xml.XMLConfigBuilder;
-import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.apache.ibatis.builder.xml.XMLMapperEntityResolver;
 import org.apache.ibatis.datasource.DataSourceFactory;
 import org.apache.ibatis.executor.ErrorContext;
@@ -140,7 +139,7 @@ public class MybatisXMLConfigBuilder extends BaseBuilder {
         }
         Properties props = context.getChildrenAsProperties();
         // Check that all settings are known to the configuration class
-        MetaClass metaConfig = MetaClass.forClass(Configuration.class, localReflectorFactory);
+        MetaClass metaConfig = MetaClass.forClass(configuration.getClass(), localReflectorFactory);
         for (Object key : props.keySet()) {
             if (!metaConfig.hasSetter(String.valueOf(key))) {
                 throw new BuilderException(
@@ -298,8 +297,10 @@ public class MybatisXMLConfigBuilder extends BaseBuilder {
         configuration.setNullableOnForEach(booleanValueOf(props.getProperty("nullableOnForEach"), false));
         // TODO 这里改变了原生行为
         configuration.setMapUnderscoreToCamelCase(booleanValueOf(props.getProperty("mapUnderscoreToCamelCase"), true));
-        ((MybatisConfiguration) configuration)
-                .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
+        if (configuration instanceof MybatisConfiguration) {
+            ((MybatisConfiguration) configuration)
+                    .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
+        }
     }
 
     private void environmentsElement(XNode context) throws Exception {
@@ -408,15 +409,15 @@ public class MybatisXMLConfigBuilder extends BaseBuilder {
                 if (resource != null && url == null && mapperClass == null) {
                     ErrorContext.instance().resource(resource);
                     try (InputStream inputStream = Resources.getResourceAsStream(resource)) {
-                        XMLMapperBuilder mapperParser = new XMLMapperBuilder(inputStream, configuration, resource,
-                                configuration.getSqlFragments());
+                        MybatisXMLMapperBuilder mapperParser = new MybatisXMLMapperBuilder(inputStream, configuration,
+                                resource, configuration.getSqlFragments());
                         mapperParser.parse();
                     }
                 } else if (resource == null && url != null && mapperClass == null) {
                     ErrorContext.instance().resource(url);
                     try (InputStream inputStream = Resources.getUrlAsStream(url)) {
-                        XMLMapperBuilder mapperParser = new XMLMapperBuilder(inputStream, configuration, url,
-                                configuration.getSqlFragments());
+                        MybatisXMLMapperBuilder mapperParser = new MybatisXMLMapperBuilder(inputStream, configuration,
+                                url, configuration.getSqlFragments());
                         mapperParser.parse();
                     }
                 } else if (resource == null && url == null && mapperClass != null) {
