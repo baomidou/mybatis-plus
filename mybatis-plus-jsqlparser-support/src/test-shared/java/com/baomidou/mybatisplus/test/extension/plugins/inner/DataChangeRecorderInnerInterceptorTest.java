@@ -1,15 +1,29 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
+import com.baomidou.mybatisplus.annotation.IEnum;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
+import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.insert.Insert;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.update.Update;
+import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -57,6 +71,31 @@ class DataChangeRecorderInnerInterceptorTest {
         assertThat(operationResult.getChangedData()).isNull();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"INSERT INTO audit_item (note) VALUES (#{memo})",
+            "INSERT INTO audit_item SET note = #{memo}"})
+    void recordsSingleColumnInsertByPosition(String sql) throws Exception {
+        Configuration configuration = new Configuration();
+        BoundSql boundSql = configuration.getDefaultScriptingLanguageInstance()
+                .createSqlSource(configuration, sql, Map.class).getBoundSql(Map.of("memo", "first"));
+        Insert statement = (Insert) JsqlParserGlobal.parse(boundSql.getSql());
+
+        assertThat(interceptor.processInsert(statement, boundSql).getChangedData())
+                .isEqualTo("[{\"NOTE\":\"null->first\"}]");
+    }
+
+    @Test
+    void recordsEachSingleColumnInsertRowByPosition() throws Exception {
+        Configuration configuration = new Configuration();
+        String sql = "INSERT INTO audit_item (note) VALUES (#{first}), (#{second})";
+        BoundSql boundSql = configuration.getDefaultScriptingLanguageInstance()
+                .createSqlSource(configuration, sql, Map.class).getBoundSql(Map.of("first", "one", "second", "two"));
+        Insert statement = (Insert) JsqlParserGlobal.parse(boundSql.getSql());
+
+        assertThat(interceptor.processInsert(statement, boundSql).getChangedData())
+                .isEqualTo("[{\"NOTE\":\"null->one\"},{\"NOTE\":\"null->two\"}]");
+    }
+
     @Test
     void processUpdate() {
         final Update update = new Update();
@@ -66,6 +105,69 @@ class DataChangeRecorderInnerInterceptorTest {
         assertThat("H2USER:*").isEqualTo(operationResult.getTableName());
         assertThat(operationResult.isRecordStatus()).isFalse();
         assertThat(operationResult.getChangedData()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ew", "changes"})
+    void readsOnlySetBindingsWhenUpdateMixesLiteralsAndParameters(String alias) throws Exception {
+        var wrapper = new UpdateWrapper<>().setParamAlias(alias).set("status", AuditStatus.UPDATED);
+        String sql = "UPDATE audit_item SET deleted = 1, " + wrapper.getSqlSet()
+                + ", score = #{entry.score} WHERE id = #{id} AND deleted = #{deleted}";
+        Configuration configuration = new Configuration();
+        BoundSql boundSql = configuration.getDefaultScriptingLanguageInstance()
+                .createSqlSource(configuration, sql, Map.class)
+                .getBoundSql(Map.of(alias, wrapper, "id", 42L, "deleted", 0));
+        boundSql.setAdditionalParameter("entry", Map.of("score", 15));
+        Statement update = JsqlParserGlobal.parse(boundSql.getSql());
+        var recorder = new DataChangeRecorderInnerInterceptor() {
+
+            @Override
+            protected Map<String, Object> getUpdatedColumnDatas(String tableName, BoundSql sql, Statement statement) {
+                return super.getUpdatedColumnDatas(tableName, sql, statement);
+            }
+        };
+
+        assertThat(recorder.getUpdatedColumnDatas("audit_item", boundSql, update))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("DELETED", "1", "STATUS", "7", "SCORE", 15));
+    }
+
+    @Test
+    void deparsesAuditSelectWithTheOriginalWhereAndLimitParameterPositions() throws Exception {
+        Update update = (Update) JsqlParserGlobal.parse(
+                "UPDATE audit_item SET note = CONCAT(?, ?) "
+                        + "WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? LIMIT ?");
+        PlainSelect select = new PlainSelect();
+        select.setFromItem(update.getTable());
+        select.setSelectItems(List.of(new SelectItem<>(new AllColumns())));
+        select.setWhere(update.getWhere());
+        select.setLimit(update.getLimit());
+        List<Integer> positions = new ArrayList<>();
+
+        String sql = JsqlParserAdapter.deparseSelect(select, parameter -> positions.add(parameter.getIndex()));
+
+        assertThat(sql).isEqualTo(
+                "SELECT * FROM audit_item WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? LIMIT ?");
+        assertThat(positions).containsExactly(3, 4, 5);
+    }
+
+    @Test
+    void deparsesOnlyParameterNodesInAnAuditExpression() throws Exception {
+        Update update = (Update) JsqlParserGlobal.parse("UPDATE audit_item SET note = CONCAT(?, '?', ?) WHERE id = ?");
+        var expression = update.getUpdateSets().get(0).getValues().get(0);
+        List<String> values = List.of("xx?", "oo");
+
+        assertThat(JsqlParserAdapter.deparseExpression(expression, parameter -> values.get(parameter.getIndex() - 1)))
+                .isEqualTo("CONCAT(xx?, '?', oo)");
+    }
+
+    private enum AuditStatus implements IEnum<Integer> {
+
+        UPDATED;
+
+        @Override
+        public Integer getValue() {
+            return 7;
+        }
     }
 
     @Test

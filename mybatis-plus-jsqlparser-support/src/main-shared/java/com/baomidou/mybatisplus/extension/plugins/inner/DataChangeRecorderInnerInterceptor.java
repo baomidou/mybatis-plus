@@ -16,34 +16,30 @@
 package com.baomidou.mybatisplus.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.annotation.IEnum;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import com.baomidou.mybatisplus.core.handlers.MybatisEnumTypeHandler;
-import com.baomidou.mybatisplus.core.metadata.TableFieldInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
+import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
 import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
 import lombok.Data;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.JdbcParameter;
-import net.sf.jsqlparser.expression.RowConstructor;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
+import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.AllColumns;
-import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
-import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.update.Update;
 import net.sf.jsqlparser.statement.update.UpdateSet;
@@ -52,9 +48,9 @@ import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.mapping.SqlCommandType;
-import org.apache.ibatis.reflection.MetaObject;
 import org.apache.ibatis.reflection.SystemMetaObject;
 import org.apache.ibatis.scripting.defaults.DefaultParameterHandler;
+import org.apache.ibatis.type.SimpleTypeRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -127,8 +123,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
 
     protected final Logger logger = LoggerFactory.getLogger(this.getClass());
-    @SuppressWarnings("unused")
-    public static final String IGNORED_TABLE_COLUMN_PROPERTIES = "ignoredTableColumns";
 
     private final Map<String, Set<String>> ignoredTableColumns = new ConcurrentHashMap<>();
     private final Set<String> ignoreAllColumns = new HashSet<>();//全部表的这些字段名，INSERT/UPDATE都忽略，delete暂时保留
@@ -150,7 +144,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             try {
                 Statement statement = JsqlParserGlobal.parse(mpBs.sql());
                 if (statement instanceof Insert) {
-                    operationResult = processInsert((Insert) statement, mpSh.boundSql());
+                    operationResult = processInsert((Insert) statement, boundSql);
                 } else if (statement instanceof Update) {
                     operationResult = processUpdate((Update) statement, ms, boundSql, connection);
                 } else if (statement instanceof Delete) {
@@ -175,18 +169,6 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     /**
-     * 判断哪些SQL需要处理 <br>
-     * 默认INSERT/UPDATE/DELETE语句
-     *
-     * @param sql
-     * @return
-     */
-    protected boolean allowProcess(String sql) {
-        String sqlTrim = sql.trim().toUpperCase(Locale.ROOT);
-        return sqlTrim.startsWith("INSERT") || sqlTrim.startsWith("UPDATE") || sqlTrim.startsWith("DELETE");
-    }
-
-    /**
      * 处理数据更新结果，默认打印
      *
      * @param operationResult
@@ -195,6 +177,9 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         logger.info("{}", operationResult);
     }
 
+    /**
+     * 记录 SQL 准备写入的值。多行 VALUES 按 SQL 中的行顺序分别生成记录。
+     */
     public OperationResult processInsert(Insert insertStmt, BoundSql boundSql) {
         String operation = SqlCommandType.INSERT.name().toLowerCase(Locale.ROOT);
         Table table = insertStmt.getTable();
@@ -206,12 +191,31 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         OperationResult result = new OperationResult();
         result.setOperation(operation);
         result.setTableName(tableName);
+        // 首行继续经过原有的 protected 扩展点。
+        Map<String, Object> firstRow = getUpdatedColumnDatas(tableName, boundSql, insertStmt);
+        if (firstRow.isEmpty()) {
+            return result;
+        }
+        List<DataChangedRecord> records = new ArrayList<>();
+        records.add(buildInsertedRecord(tableName, firstRow));
+        ExpressionList<?> values = getInsertValues(insertStmt);
+        if (values != null && !(values instanceof ParenthesedExpressionList)) {
+            for (int row = 1; row < values.size(); row++) {
+                Map<String, Object> columnValues = getInsertRowValues(insertStmt.getColumns(), values, row, boundSql);
+                if (columnValues.isEmpty()) {
+                    return result;
+                }
+                records.add(buildInsertedRecord(tableName, columnValues));
+            }
+        }
         result.setRecordStatus(true);
-        Map<String, Object> updatedColumnDatas = getUpdatedColumnDatas(tableName, boundSql, insertStmt);
-        result.buildDataStr(compareAndGetUpdatedColumnDatas(result.getTableName(), null, updatedColumnDatas));
+        result.buildDataStr(records);
         return result;
     }
 
+    /**
+     * 在 UPDATE 执行前回查旧行，再与 SET 中提取的值或审计表达式比对。 无法可靠确认旧行时，返回审计失败的结果。
+     */
     public OperationResult processUpdate(Update updateStmt, MappedStatement mappedStatement, BoundSql boundSql,
             Connection connection) {
         Expression where = updateStmt.getWhere();
@@ -223,6 +227,20 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         if (optionalOperationResult.isPresent()) {
             return optionalOperationResult.get();
         }
+        OperationResult result = new OperationResult();
+        result.setOperation(operation);
+        result.setTableName(tableName);
+        // 回查基于单个目标表，无法还原这些结构对受影响行的限制。
+        boolean unsupportedAudit = CollectionUtils.isNotEmpty(updateStmt.getWithItemsList())
+                || CollectionUtils.isNotEmpty(updateStmt.getStartJoins())
+                || CollectionUtils.isNotEmpty(updateStmt.getJoins()) || updateStmt.getFromItem() != null;
+        if (unsupportedAudit) {
+            logger.warn("Cannot identify the rows affected by update mappedStatement={}", mappedStatement.getId());
+            if (!batchUpdateLimitationOpened) {
+                return result;
+            }
+            // 启用批量限制时沿用原有的目标表检查，但不将查询结果用作审计记录。
+        }
         selectBody.setFromItem(table);
         List<Column> updateColumns = new ArrayList<>();
         for (UpdateSet updateSet : updateStmt.getUpdateSets()) {
@@ -231,11 +249,28 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         Columns2SelectItemsResult buildColumns2SelectItems = buildColumns2SelectItems(tableName, updateColumns);
         selectBody.setSelectItems(buildColumns2SelectItems.getSelectItems());
         selectBody.setWhere(where);
-        SelectItem<PlainSelect> plainSelectSelectItem = new SelectItem<>(selectBody);
-
-        BoundSql boundSql4Select = new BoundSql(mappedStatement.getConfiguration(), plainSelectSelectItem.toString(),
-                prepareParameterMapping4Select(boundSql.getParameterMappings(), updateStmt),
+        if (!unsupportedAudit) {
+            // 保留单表更新的行数限制，参数化 LIMIT 也会随回查 SQL 一起绑定。
+            selectBody.setLimit(updateStmt.getLimit());
+        }
+        List<ParameterMapping> originalMappings = boundSql.getParameterMappings();
+        List<ParameterMapping> selectMappings = new ArrayList<>();
+        String selectSql;
+        try {
+            // 每个节点保留其在原 UPDATE 中的索引，回查只绑定实际输出到 SELECT 的参数。
+            selectSql = JsqlParserAdapter.deparseSelect(selectBody, parameter -> {
+                if (!hasParameterMapping(parameter, originalMappings)) {
+                    throw new IllegalArgumentException("Invalid JDBC parameter index: " + parameter.getIndex());
+                }
+                selectMappings.add(originalMappings.get(parameter.getIndex() - 1));
+            });
+        } catch (IllegalArgumentException e) {
+            logger.warn("Cannot bind audit query for mappedStatement={}", mappedStatement.getId(), e);
+            return result;
+        }
+        BoundSql boundSql4Select = new BoundSql(mappedStatement.getConfiguration(), selectSql, selectMappings,
                 boundSql.getParameterObject());
+        // 保留 foreach 和 bind 生成的附加参数，让回查沿用 MyBatis 的原始取值规则。
         PluginUtils.MPBoundSql mpBoundSql = PluginUtils.mpBoundSql(boundSql);
         Map<String, Object> additionalParameters = mpBoundSql.additionalParameters();
         if (additionalParameters != null && !additionalParameters.isEmpty()) {
@@ -243,15 +278,20 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 boundSql4Select.setAdditionalParameter(ety.getKey(), ety.getValue());
             }
         }
-        Map<String, Object> updatedColumnDatas = getUpdatedColumnDatas(tableName, boundSql, updateStmt);
+        Map<String, Object> updatedColumnDatas = unsupportedAudit
+                ? Collections.emptyMap()
+                : getUpdatedColumnDatas(tableName, boundSql, updateStmt);
         OriginalDataObj originalData = buildOriginalObjectData(
-                updatedColumnDatas, selectBody, buildColumns2SelectItems.getPk(), mappedStatement, boundSql4Select,
-                connection);
-        OperationResult result = new OperationResult();
-        result.setOperation(operation);
-        result.setTableName(tableName);
-        result.setRecordStatus(true);
-        result.buildDataStr(compareAndGetUpdatedColumnDatas(result.getTableName(), originalData, updatedColumnDatas));
+                tableName, updatedColumnDatas, selectBody, buildColumns2SelectItems.getPk(), mappedStatement,
+                boundSql4Select, connection);
+        // 回查成功但没有命中行时记录空数组。回查失败时没有可用于比对的旧行。
+        if (!unsupportedAudit && originalData != null) {
+            result.setRecordStatus(true);
+            result.buildDataStr(
+                    originalData.isEmpty()
+                            ? Collections.emptyList()
+                            : compareAndGetUpdatedColumnDatas(tableName, originalData, updatedColumnDatas));
+        }
         return result;
     }
 
@@ -279,124 +319,173 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     /**
-     * 将update SET部分的jdbc参数去除
-     *
-     * @param originalMappingList 这里只会包含JdbcParameter参数
-     * @param updateStmt
-     * @return
+     * 按 SQL 中的目标列和赋值表达式取审计值。INSERT VALUES 返回首行，供现有扩展点处理。
      */
-    private List<ParameterMapping> prepareParameterMapping4Select(List<ParameterMapping> originalMappingList,
-            Update updateStmt) {
-        List<Expression> updateValueExpressions = new ArrayList<>();
-        for (UpdateSet updateSet : updateStmt.getUpdateSets()) {
-            updateValueExpressions.addAll(updateSet.getValues());
-        }
-        int removeParamCount = 0;
-        for (Expression expression : updateValueExpressions) {
-            if (expression instanceof JdbcParameter) {
-                ++removeParamCount;
-            }
-        }
-        return originalMappingList.subList(removeParamCount, originalMappingList.size());
-    }
-
-    protected Map<String, Object> getUpdatedColumnDatas(String tableName, BoundSql updateSql, Statement statement) {
-        Map<String, Object> columnNameValMap = new HashMap<>(updateSql.getParameterMappings().size());
-        Map<Integer, String> columnSetIndexMap = new HashMap<>(updateSql.getParameterMappings().size());
-        List<Column> selectItemsFromUpdateSql = new ArrayList<>();
+    protected Map<String, Object> getUpdatedColumnDatas(String tableName, BoundSql boundSql, Statement statement) {
         if (statement instanceof Update) {
-            Update updateStmt = (Update) statement;
-            int index = 0;
-            for (UpdateSet updateSet : updateStmt.getUpdateSets()) {
-                selectItemsFromUpdateSql.addAll(updateSet.getColumns());
-                final ExpressionList<Expression> updateList = (ExpressionList<Expression>) updateSet.getValues();
-                for (int i = 0; i < updateList.size(); ++i) {
-                    Expression updateExps = updateList.get(i);
-                    if (!(updateExps instanceof JdbcParameter)) {
-                        columnNameValMap.put(
-                                updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT),
-                                updateExps.toString());
-                    }
-                    columnSetIndexMap
-                            .put(index++, updateSet.getColumns().get(i).getColumnName().toUpperCase(Locale.ROOT));
-                }
-            }
-        } else if (statement instanceof Insert) {
+            return getSetValues(((Update) statement).getUpdateSets(), boundSql);
+        }
+        if (statement instanceof Insert) {
             Insert insert = (Insert) statement;
-            selectItemsFromUpdateSql.addAll(insert.getColumns());
-            columnNameValMap.putAll(detectInsertColumnValuesNonJdbcParameters(insert));
-        }
-        Map<String, String> relatedColumnsUpperCaseWithoutUnderline = new HashMap<>(selectItemsFromUpdateSql.size(), 1);
-        for (Column item : selectItemsFromUpdateSql) {
-            //FIRSTNAME: FIRST_NAME/FIRST-NAME/FIRST$NAME/FIRST.NAME
-            relatedColumnsUpperCaseWithoutUnderline.put(
-                    item.getColumnName().replaceAll("[._\\-$]", "").toUpperCase(Locale.ROOT),
-                    item.getColumnName().toUpperCase(Locale.ROOT));
-        }
-        MetaObject metaObject = SystemMetaObject.forObject(updateSql.getParameterObject());
-        int index = 0;
-        for (ParameterMapping parameterMapping : updateSql.getParameterMappings()) {
-            String propertyName = parameterMapping.getProperty();
-            if (propertyName.startsWith("ew.paramNameValuePairs")) {
-                ++index;
-                continue;
+            if (CollectionUtils.isNotEmpty(insert.getSetUpdateSets())) {
+                return getSetValues(insert.getSetUpdateSets(), boundSql);
             }
-            String[] arr = propertyName.split("\\.");
-            String propertyNameTrim = arr[arr.length - 1].replace("_", "").toUpperCase(Locale.ROOT);
-            try {
-                final String columnName = columnSetIndexMap
-                        .getOrDefault(index++, getColumnNameByProperty(propertyNameTrim, tableName));
-                if (relatedColumnsUpperCaseWithoutUnderline.containsKey(propertyNameTrim)) {
-                    final String colkey = relatedColumnsUpperCaseWithoutUnderline.get(propertyNameTrim);
-                    Object valObj = metaObject.getValue(propertyName);
-                    if (valObj instanceof IEnum) {
-                        valObj = ((IEnum<?>) valObj).getValue();
-                    } else if (valObj instanceof Enum) {
-                        valObj = getEnumValue((Enum) valObj);
-                    }
-                    if (columnNameValMap.containsKey(colkey)) {
-                        columnNameValMap.put(
-                                relatedColumnsUpperCaseWithoutUnderline.get(propertyNameTrim),
-                                String.valueOf(columnNameValMap.get(colkey))
-                                        .replace("?", valObj == null ? "" : valObj.toString()));
-                    }
-                    if (columnName != null && !columnNameValMap.containsKey(columnName)) {
-                        columnNameValMap.put(columnName, valObj);
-                    }
-                } else {
-                    if (columnName != null) {
-                        columnNameValMap.put(columnName, metaObject.getValue(propertyName));
-                    }
-                }
-            } catch (Exception e) {
-                logger.warn("get value error,propertyName:{},parameterMapping:{}", propertyName, parameterMapping);
+            ExpressionList<?> values = getInsertValues(insert);
+            if (values != null) {
+                return getInsertRowValues(insert.getColumns(), values, 0, boundSql);
             }
         }
-        dealWithUpdateWrapper(columnSetIndexMap, columnNameValMap, updateSql);
-        return columnNameValMap;
+        return Collections.emptyMap();
     }
 
     /**
-     * @param originalDataObj
-     * @return
+     * 有明确列顺序的 VALUES 可以按位置取值。无列名的 INSERT 无法从语法树确定列顺序。
      */
+    private ExpressionList<?> getInsertValues(Insert insert) {
+        if (CollectionUtils.isNotEmpty(insert.getColumns()) && insert.getSelect() instanceof Values) {
+            return ((Values) insert.getSelect()).getExpressions();
+        }
+        return null;
+    }
+
+    /**
+     * 将 VALUES 的一行与目标列配对。4.9 会把单列行表示为 Parenthesis。
+     */
+    private Map<String, Object> getInsertRowValues(List<Column> columns, ExpressionList<?> values, int row,
+            BoundSql boundSql) {
+        if (values.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<? extends Expression> rowValues;
+        if (values instanceof ParenthesedExpressionList) {
+            rowValues = values;
+        } else {
+            Expression expression = values.get(row);
+            if (expression instanceof ExpressionList) {
+                rowValues = (ExpressionList<?>) expression;
+            } else if (JsqlParserAdapter.isParenthesized(expression)) {
+                rowValues = Collections.singletonList(JsqlParserAdapter.unwrap(expression));
+            } else {
+                return Collections.emptyMap();
+            }
+        }
+        Map<String, Object> columnValues = new HashMap<>();
+        if (columns.size() == rowValues.size()) {
+            collectColumnValues(columns, rowValues, boundSql, columnValues);
+        }
+        return columnValues;
+    }
+
+    /**
+     * 逐项读取 UPDATE SET 或 INSERT SET 中的赋值。
+     */
+    private Map<String, Object> getSetValues(List<UpdateSet> sets, BoundSql boundSql) {
+        Map<String, Object> columnValues = new HashMap<>();
+        for (UpdateSet set : sets) {
+            collectColumnValues(set.getColumns(), set.getValues(), boundSql, columnValues);
+        }
+        return columnValues;
+    }
+
+    /**
+     * 按位置匹配目标列与赋值。直接赋值保留参数类型，其他表达式转换为审计文本。
+     */
+    private void collectColumnValues(List<Column> columns, List<? extends Expression> values, BoundSql boundSql,
+            Map<String, Object> columnValues) {
+        List<ParameterMapping> mappings = boundSql.getParameterMappings();
+        for (int i = 0; i < values.size(); i++) {
+            String columnName = columns.get(i).getColumnName().toUpperCase(Locale.ROOT);
+            Expression expression = values.get(i);
+            if (!(expression instanceof JdbcParameter)) {
+                columnValues.put(columnName, renderAssignmentExpression(expression, boundSql, mappings));
+                continue;
+            }
+            JdbcParameter parameter = (JdbcParameter) expression;
+            if (hasParameterMapping(parameter, mappings)) {
+                // 普通 JDBC 占位符在完整 SQL 中从 1 编号，MyBatis 的参数列表从 0 开始。
+                String property = mappings.get(parameter.getIndex() - 1).getProperty();
+                columnValues.put(columnName, getAssignmentParameterValue(boundSql, property));
+            }
+        }
+    }
+
+    /**
+     * 将复合表达式的已绑定参数渲染为审计文本。表达式的求值由数据库执行。
+     */
+    private String renderAssignmentExpression(Expression expression, BoundSql boundSql,
+            List<ParameterMapping> mappings) {
+        String sql = expression.toString();
+        if (mappings.isEmpty() || sql.indexOf('?') < 0) {
+            return sql;
+        }
+        // 仅生成审计文本，通过解析节点区分字面量中的问号和真正的占位符。
+        return JsqlParserAdapter.deparseExpression(expression, parameter -> {
+            if (!hasParameterMapping(parameter, mappings)) {
+                // 无法确定参数位置时保留占位符，避免将未知值显示为 null。
+                return parameter.toString();
+            }
+            String property = mappings.get(parameter.getIndex() - 1).getProperty();
+            return String.valueOf(readBoundParameter(boundSql, property));
+        });
+    }
+
+    /**
+     * 验证节点能否按位置映射到 MyBatis 参数。显式编号的 ?N 属于固定索引，不能当作解析顺序。
+     */
+    private boolean hasParameterMapping(JdbcParameter parameter, List<ParameterMapping> mappings) {
+        Integer index = parameter.getIndex();
+        return !parameter.isUseFixedIndex() && index != null && index > 0 && index <= mappings.size();
+    }
+
+    /**
+     * 读取赋值表达式中的直接占位符，并兼容实体参数和 Wrapper 参数原有的枚举处理。
+     */
+    private Object getAssignmentParameterValue(BoundSql boundSql, String property) {
+        Object value = readBoundParameter(boundSql, property);
+        // Wrapper 别名可以自定义，使用生成参数的固定部分识别来源。
+        boolean wrapperParameter = property.contains(Constants.WRAPPER_PARAM_MIDDLE + Constants.WRAPPER_PARAM);
+        if (value instanceof IEnum) {
+            Object enumValue = ((IEnum<?>) value).getValue();
+            return wrapperParameter ? String.valueOf(enumValue) : enumValue;
+        }
+        return value instanceof Enum && !wrapperParameter ? getEnumValue((Enum<?>) value) : value;
+    }
+
+    /**
+     * 读取 MyBatis 的原始入参，优先取动态 SQL 的附加参数，再处理标量或嵌套属性。
+     */
+    private Object readBoundParameter(BoundSql boundSql, String property) {
+        Object parameterObject = boundSql.getParameterObject();
+        if (boundSql.hasAdditionalParameter(property)) {
+            return boundSql.getAdditionalParameter(property);
+        }
+        if (parameterObject == null || SimpleTypeRegistry.isSimpleType(parameterObject.getClass())) {
+            return parameterObject;
+        }
+        return SystemMetaObject.forObject(parameterObject).getValue(property);
+    }
+
+    /**
+     * INSERT 没有旧值，按原有格式生成一行 null 到新值的记录。
+     */
+    private DataChangedRecord buildInsertedRecord(String tableName, Map<String, Object> columnNameValMap) {
+        Set<String> ignoredColumns = ignoredTableColumns.get(tableName.toUpperCase(Locale.ROOT));
+        DataChangedRecord record = new DataChangedRecord();
+        List<DataColumnChangeResult> updateColumns = new ArrayList<>(columnNameValMap.size());
+        for (Map.Entry<String, Object> entry : columnNameValMap.entrySet()) {
+            String columnName = entry.getKey();
+            if ((ignoredColumns == null || !ignoredColumns.contains(columnName))
+                    && !ignoreAllColumns.contains(columnName)) {
+                updateColumns.add(DataColumnChangeResult.constrcutByUpdateVal(columnName, entry.getValue()));
+            }
+        }
+        record.setUpdatedColumns(updateColumns);
+        return record;
+    }
+
     private List<DataChangedRecord> compareAndGetUpdatedColumnDatas(String tableName, OriginalDataObj originalDataObj,
             Map<String, Object> columnNameValMap) {
-        final Set<String> ignoredColumns = ignoredTableColumns.get(tableName.toUpperCase(Locale.ROOT));
-        if (originalDataObj == null || originalDataObj.isEmpty()) {
-            DataChangedRecord oneRecord = new DataChangedRecord();
-            List<DataColumnChangeResult> updateColumns = new ArrayList<>(columnNameValMap.size());
-            for (Map.Entry<String, Object> ety : columnNameValMap.entrySet()) {
-                String columnName = ety.getKey();
-                if ((ignoredColumns == null || !ignoredColumns.contains(columnName))
-                        && !ignoreAllColumns.contains(columnName)) {
-                    updateColumns.add(DataColumnChangeResult.constrcutByUpdateVal(columnName, ety.getValue()));
-                }
-            }
-            oneRecord.setUpdatedColumns(updateColumns);
-            //            oneRecord.setUpdatedColumns(Collections.EMPTY_LIST);
-            return Collections.singletonList(oneRecord);
-        }
+        Set<String> ignoredColumns = ignoredTableColumns.get(tableName.toUpperCase(Locale.ROOT));
         List<DataChangedRecord> originalDataList = originalDataObj.getOriginalDataObj();
         List<DataChangedRecord> updateDataList = new ArrayList<>(originalDataList.size());
         for (DataChangedRecord originalData : originalDataList) {
@@ -416,120 +505,8 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
 
     }
 
-    @SuppressWarnings("rawtypes")
-    private void dealWithUpdateWrapper(Map<Integer, String> columnSetIndexMap, Map<String, Object> columnNameValMap,
-            BoundSql updateSql) {
-        if (columnSetIndexMap.size() <= columnNameValMap.size()) {
-            return;
-        }
-        MetaObject mpgenVal = SystemMetaObject.forObject(updateSql.getParameterObject());
-        if (!mpgenVal.hasGetter(Constants.WRAPPER)) {
-            return;
-        }
-        Object ew = mpgenVal.getValue(Constants.WRAPPER);
-        if (ew instanceof UpdateWrapper || ew instanceof LambdaUpdateWrapper) {
-            final String sqlSet = ew instanceof UpdateWrapper
-                    ? ((UpdateWrapper) ew).getSqlSet()
-                    : ((LambdaUpdateWrapper) ew).getSqlSet();// columnName=#{val}
-            if (sqlSet == null) {
-                return;
-            }
-            MetaObject ewMeta = SystemMetaObject.forObject(ew);
-            final Map paramNameValuePairs = (Map) ewMeta.getValue("paramNameValuePairs");
-            String[] setItems = sqlSet.split(",");
-            for (String setItem : setItems) {
-                //age=#{ew.paramNameValuePairs.MPGENVAL1}
-                String[] nameAndValuePair = setItem.split("=", 2);
-                if (nameAndValuePair.length == 2) {
-                    String setColName = nameAndValuePair[0].trim().toUpperCase(Locale.ROOT);
-                    String setColVal = nameAndValuePair[1].trim();//#{.mp}
-                    if (columnSetIndexMap.containsValue(setColName)) {
-                        String[] mpGenKeyArray = setColVal.split("\\.");
-                        String mpGenKey = mpGenKeyArray[mpGenKeyArray.length - 1].replace("}", "");
-                        final Object setVal = paramNameValuePairs.get(mpGenKey);
-                        if (setVal instanceof IEnum) {
-                            columnNameValMap.put(setColName, String.valueOf(((IEnum<?>) setVal).getValue()));
-                        } else {
-                            columnNameValMap.put(setColName, setVal);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private Map<String, String> detectInsertColumnValuesNonJdbcParameters(Insert insert) {
-        Map<String, String> columnNameValMap = new HashMap<>(4);
-        final Select select = insert.getSelect();
-        List<Column> columns = insert.getColumns();
-        if (select instanceof SetOperationList) {
-            SetOperationList setOperationList = (SetOperationList) select;
-            final List<Select> selects = setOperationList.getSelects();
-            if (CollectionUtils.isEmpty(selects)) {
-                return columnNameValMap;
-            }
-            final Select selectBody = selects.get(0);
-            if (!(selectBody instanceof Values)) {
-                return columnNameValMap;
-            }
-            Values valuesStatement = (Values) selectBody;
-            if (valuesStatement.getExpressions() instanceof ExpressionList) {
-                ExpressionList expressionList = valuesStatement.getExpressions();
-                List<Expression> expressions = expressionList;
-                for (Expression expression : expressions) {
-                    if (expression instanceof RowConstructor) {
-                        final ExpressionList exprList = ((RowConstructor) expression);
-                        final List<Expression> insertExpList = exprList;
-                        for (int i = 0; i < insertExpList.size(); ++i) {
-                            Expression e = insertExpList.get(i);
-                            if (!(e instanceof JdbcParameter)) {
-                                final String columnName = columns.get(i).getColumnName();
-                                final String val = e.toString();
-                                columnNameValMap.put(columnName, val);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return columnNameValMap;
-    }
-
-    private String getColumnNameByProperty(String propertyName, String tableName) {
-        for (TableInfo tableInfo : TableInfoHelper.getTableInfos()) {
-            if (tableName.equalsIgnoreCase(tableInfo.getTableName())) {
-                final List<TableFieldInfo> fieldList = tableInfo.getFieldList();
-                if (CollectionUtils.isEmpty(fieldList)) {
-                    return propertyName;
-                }
-                for (TableFieldInfo tableFieldInfo : fieldList) {
-                    if (propertyName.equalsIgnoreCase(tableFieldInfo.getProperty())) {
-                        return tableFieldInfo.getColumn().toUpperCase(Locale.ROOT);
-                    }
-                }
-                return propertyName;
-            }
-        }
-        return propertyName;
-    }
-
-    private Map<String, Object> buildParameterObjectMap(BoundSql boundSql) {
-        MetaObject metaObject = PluginUtils.getMetaObject(boundSql.getParameterObject());
-        Map<String, Object> propertyValMap = new HashMap<>(boundSql.getParameterMappings().size());
-        for (ParameterMapping parameterMapping : boundSql.getParameterMappings()) {
-            String propertyName = parameterMapping.getProperty();
-            if (propertyName.startsWith("ew.paramNameValuePairs")) {
-                continue;
-            }
-            Object propertyValue = metaObject.getValue(propertyName);
-            propertyValMap.put(propertyName, propertyValue);
-        }
-        return propertyValMap;
-
-    }
-
-    private String buildOriginalData(Select selectStmt, MappedStatement mappedStatement, BoundSql boundSql,
-            Connection connection) {
+    private String buildOriginalData(String tableName, Select selectStmt, MappedStatement mappedStatement,
+            BoundSql boundSql, Connection connection) {
         try (PreparedStatement statement = connection.prepareStatement(selectStmt.toString())) {
             DefaultParameterHandler parameterHandler = new DefaultParameterHandler(mappedStatement,
                     boundSql.getParameterObject(), boundSql);
@@ -541,7 +518,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             int count = 0;
             while (resultSet.next()) {
                 ++count;
-                if (checkTableBatchLimitExceeded(selectStmt, count)) {
+                if (checkTableBatchLimitExceeded(tableName, count)) {
                     logger.error(
                             "batch delete limit exceed: count={}, BATCH_UPDATE_LIMIT={}", count, BATCH_UPDATE_LIMIT);
                     throw DataUpdateLimitationException.DEFAULT;
@@ -591,9 +568,12 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         sb.append('"');
     }
 
-    private OriginalDataObj buildOriginalObjectData(Map<String, Object> updatedColumnDatas, Select selectStmt,
-            Column pk, MappedStatement mappedStatement, BoundSql boundSql, Connection connection) {
-        try (PreparedStatement statement = connection.prepareStatement(selectStmt.toString())) {
+    /**
+     * 使用重建的 SQL 和参数回查旧行。查询失败返回 null，成功但没有命中行返回空结果。
+     */
+    private OriginalDataObj buildOriginalObjectData(String tableName, Map<String, Object> updatedColumnDatas,
+            Select selectStmt, Column pk, MappedStatement mappedStatement, BoundSql boundSql, Connection connection) {
+        try (PreparedStatement statement = connection.prepareStatement(boundSql.getSql())) {
             DefaultParameterHandler parameterHandler = new DefaultParameterHandler(mappedStatement,
                     boundSql.getParameterObject(), boundSql);
             parameterHandler.setParameters(statement);
@@ -603,7 +583,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
 
             while (resultSet.next()) {
                 ++count;
-                if (checkTableBatchLimitExceeded(selectStmt, count)) {
+                if (checkTableBatchLimitExceeded(tableName, count)) {
                     logger.error(
                             "batch update limit exceed: count={}, BATCH_UPDATE_LIMIT={}", count, BATCH_UPDATE_LIMIT);
                     throw DataUpdateLimitationException.DEFAULT;
@@ -619,7 +599,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 throw (DataUpdateLimitationException) e;
             }
             logger.error("try to get record tobe updated for selectStmt={}", selectStmt, e);
-            return new OriginalDataObj();
+            return null;
         }
     }
 
@@ -627,38 +607,30 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
      * 防止出现全表批量更新 <br>
      * 默认一次更新不超过1000条
      *
-     * @param selectStmt
+     * @param tableName
      * @param count
      * @return
      */
-    private boolean checkTableBatchLimitExceeded(Select selectStmt, int count) {
+    private boolean checkTableBatchLimitExceeded(String tableName, int count) {
         if (!batchUpdateLimitationOpened) {
             return false;
         }
-        final PlainSelect selectBody = (PlainSelect) selectStmt;
-        final FromItem fromItem = selectBody.getFromItem();
-        if (fromItem instanceof Table) {
-            Table fromTable = (Table) fromItem;
-            final String tableName = fromTable.getName().toUpperCase(Locale.ROOT);
-            if (!BATCH_UPDATE_LIMIT_MAP.containsKey(tableName)) {
-                if (count > BATCH_UPDATE_LIMIT) {
-                    logger.error(
-                            "batch update limit exceed for tableName={}, BATCH_UPDATE_LIMIT={}, count={}", tableName,
-                            BATCH_UPDATE_LIMIT, count);
-                    return true;
-                }
-                return false;
-            }
-            final Integer limit = BATCH_UPDATE_LIMIT_MAP.get(tableName);
-            if (count > limit) {
-                logger.error(
-                        "batch update limit exceed for configured tableName={}, BATCH_UPDATE_LIMIT={}, count={}",
-                        tableName, limit, count);
-                return true;
-            }
+        String tableKey = tableName.toUpperCase(Locale.ROOT);
+        Integer configuredLimit = BATCH_UPDATE_LIMIT_MAP.get(tableKey);
+        int limit = configuredLimit == null ? BATCH_UPDATE_LIMIT : configuredLimit;
+        if (count <= limit) {
             return false;
         }
-        return count > BATCH_UPDATE_LIMIT;
+        if (configuredLimit == null) {
+            logger.error(
+                    "batch update limit exceed for tableName={}, BATCH_UPDATE_LIMIT={}, count={}", tableKey, limit,
+                    count);
+        } else {
+            logger.error(
+                    "batch update limit exceed for configured tableName={}, BATCH_UPDATE_LIMIT={}, count={}", tableKey,
+                    limit, count);
+        }
+        return true;
     }
 
     /**
@@ -719,52 +691,19 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         return result;
     }
 
-    private String buildParameterObject(BoundSql boundSql) {
-        Object paramObj = boundSql.getParameterObject();
-        StringBuilder sb = new StringBuilder();
-        sb.append("{");
-        if (paramObj instanceof Map) {
-            Map<String, Object> paramMap = (Map<String, Object>) paramObj;
-            int index = 1;
-            boolean hasParamIndex = false;
-            String key;
-            while (paramMap.containsKey((key = "param" + index))) {
-                Object paramIndex = paramMap.get(key);
-                sb.append("\"").append(key).append("\"").append(":").append("\"").append(paramIndex).append("\"")
-                        .append(",");
-                hasParamIndex = true;
-                ++index;
-            }
-            if (hasParamIndex) {
-                sb.delete(sb.length() - 1, sb.length());
-                sb.append("}");
-                return sb.toString();
-            }
-            for (Map.Entry<String, Object> ety : paramMap.entrySet()) {
-                sb.append("\"").append(ety.getKey()).append("\"").append(":").append("\"").append(ety.getValue())
-                        .append("\"").append(",");
-            }
-            sb.delete(sb.length() - 1, sb.length());
-            sb.append("}");
-            return sb.toString();
-        }
-        sb.append("param:").append(paramObj);
-        sb.append("}");
-        return sb.toString();
-    }
-
     public OperationResult processDelete(Delete deleteStmt, MappedStatement mappedStatement, BoundSql boundSql,
             Connection connection) {
         Table table = deleteStmt.getTable();
+        String tableName = table.getName();
         Expression where = deleteStmt.getWhere();
         PlainSelect selectBody = new PlainSelect();
         selectBody.setFromItem(table);
         selectBody.setSelectItems(Collections.singletonList(new SelectItem<>((new AllColumns()))));
         selectBody.setWhere(where);
-        String originalData = buildOriginalData(selectBody, mappedStatement, boundSql, connection);
+        String originalData = buildOriginalData(tableName, selectBody, mappedStatement, boundSql, connection);
         OperationResult result = new OperationResult();
         result.setOperation("delete");
-        result.setTableName(table.getName());
+        result.setTableName(tableName);
         result.setRecordStatus(originalData.startsWith("["));
         result.setChangedData(originalData);
         return result;
@@ -968,13 +907,6 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             appendJsonString(sb, String.valueOf(originalValue) + "->" + updateValue);
             return sb.append(',').toString();
         }
-
-        public String convertDoubleQuotes(Object obj) {
-            if (obj == null) {
-                return null;
-            }
-            return obj.toString().replace("\"", "\\\"");
-        }
     }
 
     @Data
@@ -994,7 +926,9 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             updatedColumns = new ArrayList<>(originalColumnDatas.size());
             for (DataColumnChangeResult originalColumn : originalColumnDatas) {
                 final String columnName = originalColumn.getColumnName().toUpperCase(Locale.ROOT);
-                if (ignoredColumns != null && ignoredColumns.contains(columnName)
+                // 取不到更新值时没有映射，显式 SET 为 null 则有映射，只有后者参与比对。
+                if (!columnNameValMap.containsKey(columnName)
+                        || ignoredColumns != null && ignoredColumns.contains(columnName)
                         || ignoreAllColumns.contains(columnName)) {
                     continue;
                 }
@@ -1023,13 +957,6 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 sb.setLength(sb.length() - 1);
             }
             return sb.append('}').toString();
-        }
-
-        public String convertDoubleQuotes(Object obj) {
-            if (obj == null) {
-                return null;
-            }
-            return obj.toString().replace("\"", "\\\"");
         }
     }
 
