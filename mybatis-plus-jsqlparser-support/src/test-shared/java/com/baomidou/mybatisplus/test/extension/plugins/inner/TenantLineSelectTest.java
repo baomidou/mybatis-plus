@@ -500,6 +500,26 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerProjectionSubqueryCases() {
+        addSql2(
+                "SELECT STRING_AGG(name, ',' ORDER BY id) OVER () FROM user",
+                "SELECT STRING_AGG(name, ',' ORDER BY id) OVER () FROM user WHERE tenant_id = 1");
+        addSql2("SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM role)) FROM user", """
+                SELECT COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM role WHERE tenant_id = 1)) FROM user \
+                WHERE tenant_id = 1""");
+        addSql2("SELECT SUM(id) OVER (PARTITION BY (SELECT id FROM dept) ORDER BY (SELECT id FROM role)) FROM user", """
+                SELECT SUM(id) OVER (PARTITION BY (SELECT id FROM dept WHERE tenant_id = 1) \
+                ORDER BY (SELECT id FROM role WHERE tenant_id = 1)) FROM user WHERE tenant_id = 1""");
+        addSql2("SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY (SELECT id FROM role)) FROM user", """
+                SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY (SELECT id FROM role WHERE tenant_id = 1)) \
+                FROM user WHERE tenant_id = 1""");
+        addSql2("SELECT MAX(id) KEEP (DENSE_RANK FIRST ORDER BY (SELECT id FROM role)) OVER () FROM user", """
+                SELECT MAX(id) KEEP (DENSE_RANK FIRST ORDER BY (SELECT id FROM role WHERE tenant_id = 1)) \
+                OVER () FROM user WHERE tenant_id = 1""");
+        addSql2("""
+                SELECT SUM(id) OVER (ORDER BY id ROWS BETWEEN (SELECT n FROM a) PRECEDING \
+                AND (SELECT n FROM b) FOLLOWING) FROM user""", """
+                SELECT SUM(id) OVER (ORDER BY id ROWS BETWEEN (SELECT n FROM a WHERE tenant_id = 1) PRECEDING \
+                AND (SELECT n FROM b WHERE tenant_id = 1) FOLLOWING) FROM user WHERE tenant_id = 1""");
         addSql2("SELECT TRIM(BOTH '0' FROM (SELECT MAX(name) FROM role)) FROM user", """
                 SELECT Trim( BOTH '0' FROM (SELECT MAX(name) FROM role WHERE tenant_id = 1) ) FROM user \
                 WHERE tenant_id = 1""");
@@ -565,6 +585,14 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerPredicateSubqueryCases() {
+        for (String comparison : new String[]{"= ANY", "> ALL", "< SOME"}) {
+            String predicate = "id " + comparison + "(SELECT user_id FROM role WHERE tenant_id = 1)";
+            addSql3(
+                    "SELECT id FROM user WHERE id " + comparison + " (SELECT user_id FROM role)",
+                    "SELECT id FROM user WHERE tenant_id = 1 AND " + predicate,
+                    "SELECT id FROM user WHERE " + predicate + " AND tenant_id = 1");
+        }
+
         addSql3("SELECT id FROM item WHERE COALESCE((SELECT val FROM order), 0) > 0", """
                 SELECT id FROM item WHERE tenant_id = 1 AND COALESCE((SELECT val FROM order WHERE tenant_id = 1), \
                 0) > 0""", """

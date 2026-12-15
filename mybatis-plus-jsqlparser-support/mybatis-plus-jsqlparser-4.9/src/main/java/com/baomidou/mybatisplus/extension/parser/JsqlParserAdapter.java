@@ -115,6 +115,32 @@ public final class JsqlParserAdapter {
             }
 
             @Override
+            public void visit(AnyComparisonExpression anyComparisonExpression) {
+                if (anyComparisonExpression.getSelect() != null) {
+                    selectConsumer.accept(anyComparisonExpression.getSelect());
+                }
+            }
+
+            @Override
+            public void visit(AnalyticExpression analyticExpression) {
+                visitIfPresent(analyticExpression.getExpression());
+                visitIfPresent(analyticExpression.getDefaultValue());
+                visitIfPresent(analyticExpression.getOffset());
+                if (analyticExpression.getKeep() != null) {
+                    visitOrderBy(analyticExpression.getKeep().getOrderByElements());
+                }
+                visitIfPresent(analyticExpression.getFilterExpression());
+                visitOrderBy(analyticExpression.getFuncOrderBy());
+
+                WindowDefinition window = analyticExpression.getWindowDefinition();
+                if (window != null) {
+                    visitIfPresent(window.getPartitionExpressionList());
+                    visitOrderBy(window.getOrderByElements());
+                    visitWindowElement(window.getWindowElement());
+                }
+            }
+
+            @Override
             public void visit(Function function) {
                 functionConsumer.accept(function);
             }
@@ -128,6 +154,33 @@ public final class JsqlParserAdapter {
             @Override
             public void visit(TranscodingFunction transcodingFunction) {
                 visitIfPresent(transcodingFunction.getExpression());
+            }
+
+            private void visitOrderBy(List<OrderByElement> elements) {
+                if (elements != null) {
+                    for (OrderByElement element : elements) {
+                        if (element != null) {
+                            visitIfPresent(element.getExpression());
+                        }
+                    }
+                }
+            }
+
+            private void visitWindowElement(WindowElement element) {
+                if (element != null) {
+                    WindowRange range = element.getRange();
+                    if (range != null) {
+                        visitWindowOffset(range.getStart());
+                        visitWindowOffset(range.getEnd());
+                    }
+                    visitWindowOffset(element.getOffset());
+                }
+            }
+
+            private void visitWindowOffset(WindowOffset offset) {
+                if (offset != null) {
+                    visitIfPresent(offset.getExpression());
+                }
             }
 
             private void visitIfPresent(Expression expression) {

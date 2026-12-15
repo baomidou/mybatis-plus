@@ -122,6 +122,14 @@ public final class JsqlParserAdapter {
             }
 
             @Override
+            public <S> Void visit(AnyComparisonExpression anyComparisonExpression, S context) {
+                if (anyComparisonExpression.getSelect() != null) {
+                    selectConsumer.accept(anyComparisonExpression.getSelect());
+                }
+                return null;
+            }
+
+            @Override
             public <S> Void visit(Function function, S context) {
                 functionConsumer.accept(function);
                 return null;
