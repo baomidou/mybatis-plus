@@ -11,7 +11,9 @@ import org.apache.ibatis.type.StringTypeHandler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -131,6 +133,51 @@ class AbstractWrapperTest {
 
         assertThat(sql).isEqualTo("a=#{ew.paramNameValuePairs.MPGENVAL1} OR b=#{ew.paramNameValuePairs.MPGENVAL1}");
         assertThat(wrapper.getParamNameValuePairs()).containsOnlyKeys("MPGENVAL1");
+    }
+
+    @Test
+    void emptyNestedConditionsLeaveFollowingPredicatesUnchanged() {
+        for (QueryWrapper<Object> wrapper : List.of(
+                new QueryWrapper<>().eq("a", 1).and(w -> w.eq(false, "b", 2)),
+                new QueryWrapper<>().eq("a", 1).or(w -> w.eq(false, "b", 2)),
+                new QueryWrapper<>().eq("a", 1).not(w -> w.eq(false, "b", 2)),
+                new QueryWrapper<>().eq("a", 1).and(w -> w.nested(inner -> inner.eq(false, "b", 2))))) {
+            assertThat(wrapper.eq("c", 3).getTargetSql()).isEqualTo("(a = ? AND c = ?)");
+            assertThat(wrapper.getParamNameValuePairs()).isEqualTo(Map.of("MPGENVAL1", 1, "MPGENVAL2", 3));
+        }
+    }
+
+    @Test
+    void emptyNestedConditionsPreserveWhereAndPendingOr() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>().nested(w -> w.eq(false, "b", 2));
+        assertThat(wrapper.getCustomSqlSegment()).isEmpty();
+        assertThat(wrapper.eq("c", 3).getTargetSql()).isEqualTo("(c = ?)");
+
+        assertThat(new QueryWrapper<>().eq("a", 1).or().and(w -> w.or()).eq("c", 3).getTargetSql())
+                .isEqualTo("(a = ? OR c = ?)");
+    }
+
+    @Test
+    void groupByIgnoresMissingColumns() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>().groupBy(Collections.emptyList())
+                .groupBy((List<String>) null).groupBy(true, null, Collections.emptyList()).groupBy(true, (String) null);
+        assertThat(wrapper.getSqlSegment()).isEmpty();
+        assertThat(wrapper.groupBy("id").getSqlSegment().trim()).isEqualTo("GROUP BY id");
+    }
+
+    @Test
+    void orderByIgnoresMissingColumns() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>().orderByAsc((List<String>) null)
+                .orderByDesc(Collections.emptyList()).orderBy(true, true, (String) null);
+        assertThat(wrapper.getSqlSegment()).isEmpty();
+        assertThat(wrapper.orderByDesc("id").getSqlSegment().trim()).isEqualTo("ORDER BY id DESC");
+    }
+
+    @Test
+    void groupByAndOrderBySkipNullElementsBeforeCheckingColumns() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>().checkSqlInjection().groupBy(Collections.singletonList(null))
+                .groupBy(true, "id", Arrays.asList(null, "name")).orderByAsc(Arrays.asList(null, "id"));
+        assertThat(wrapper.getSqlSegment().trim()).isEqualTo("GROUP BY id,name ORDER BY id ASC");
     }
 
     @Test

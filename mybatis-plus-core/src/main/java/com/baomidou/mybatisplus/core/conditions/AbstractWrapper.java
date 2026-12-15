@@ -234,12 +234,12 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
 
     @Override
     public Children and(boolean condition, Consumer<Children> consumer) {
-        return and(condition).addNestedCondition(condition, consumer);
+        return addNestedCondition(condition, consumer, () -> and(true));
     }
 
     @Override
     public Children or(boolean condition, Consumer<Children> consumer) {
-        return or(condition).addNestedCondition(condition, consumer);
+        return addNestedCondition(condition, consumer, () -> or(true));
     }
 
     @Override
@@ -249,7 +249,7 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
 
     @Override
     public Children not(boolean condition, Consumer<Children> consumer) {
-        return not(condition).addNestedCondition(condition, consumer);
+        return addNestedCondition(condition, consumer, () -> not(true));
     }
 
     @Override
@@ -382,30 +382,40 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
         return doGroupBy(condition, column, columns);
     }
 
+    /**
+     * 忽略 null 列，没有可用列时不拼接 GROUP BY。
+     */
     public Children doGroupBy(boolean condition, R column, List<R> columns) {
         return maybeDo(condition, () -> {
-            String one = StringPool.EMPTY;
-            if (column != null) {
-                one = columnToString(column);
+            String first = column == null ? StringPool.EMPTY : columnToString(column);
+            String rest = CollectionUtils.isNotEmpty(columns) ? columnsToString(columns) : StringPool.EMPTY;
+            String groupBy = StringUtils.isNotEmpty(first) && StringUtils.isNotEmpty(rest)
+                    ? first + StringPool.COMMA + rest
+                    : first + rest;
+            if (StringUtils.isNotEmpty(groupBy)) {
+                appendSqlSegments(GROUP_BY, () -> groupBy);
             }
-            if (CollectionUtils.isNotEmpty(columns)) {
-                one += column != null ? StringPool.COMMA + columnsToString(columns) : columnsToString(columns);
-            }
-            final String finalOne = one;
-            appendSqlSegments(GROUP_BY, () -> finalOne);
         });
     }
 
+    /**
+     * 忽略 null 列，按传入顺序拼接其余排序列。
+     */
     public Children doOrderBy(boolean condition, boolean isAsc, R column, List<R> columns) {
         return maybeDo(condition, () -> {
             final SqlKeyword mode = isAsc ? ASC : DESC;
             if (column != null) {
                 appendSqlSegments(ORDER_BY, columnToSqlSegment(column), mode);
             }
-            if (CollectionUtils.isNotEmpty(columns)) {
-                columns.forEach(c -> appendSqlSegments(ORDER_BY, columnToSqlSegment(c), mode));
-            }
+            appendOrderByColumns(columns, mode);
         });
+    }
+
+    private void appendOrderByColumns(List<R> columns, SqlKeyword mode) {
+        if (CollectionUtils.isNotEmpty(columns)) {
+            columns.stream().filter(Objects::nonNull)
+                    .forEach(c -> appendSqlSegments(ORDER_BY, columnToSqlSegment(c), mode));
+        }
     }
 
     @Override
@@ -420,24 +430,26 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
 
     @Override
     public Children groupBy(boolean condition, R column) {
-        return maybeDo(condition, () -> appendSqlSegments(GROUP_BY, () -> columnToString(column)));
+        return maybeDo(condition && column != null, () -> appendSqlSegments(GROUP_BY, () -> columnToString(column)));
     }
 
     @Override
     public Children groupBy(boolean condition, List<R> columns) {
-        return maybeDo(condition, () -> appendSqlSegments(GROUP_BY, () -> columnsToString(columns)));
+        return maybeDo(
+                condition && CollectionUtils.isNotEmpty(columns) && columns.stream().anyMatch(Objects::nonNull),
+                () -> appendSqlSegments(GROUP_BY, () -> columnsToString(columns)));
     }
 
     @Override
     public Children orderBy(boolean condition, boolean isAsc, R column) {
-        return maybeDo(condition, () -> appendSqlSegments(ORDER_BY, columnToSqlSegment(column), isAsc ? ASC : DESC));
+        return maybeDo(
+                condition && column != null,
+                () -> appendSqlSegments(ORDER_BY, columnToSqlSegment(column), isAsc ? ASC : DESC));
     }
 
     @Override
     public Children orderBy(boolean condition, boolean isAsc, List<R> columns) {
-        return maybeDo(
-                condition,
-                () -> columns.forEach(c -> appendSqlSegments(ORDER_BY, columnToSqlSegment(c), isAsc ? ASC : DESC)));
+        return maybeDo(condition, () -> appendOrderByColumns(columns, isAsc ? ASC : DESC));
     }
 
     @Override
@@ -498,8 +510,18 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
                         columnToSqlSegment(column), sqlKeyword, () -> formatParam(columnToMapping(column), val)));
     }
 
+    private Children addNestedCondition(boolean condition, Consumer<Children> consumer, DoSomething prefix) {
+        // 保留子类对双参数方法的覆写，等子条件构建完成再拼接连接符。
+        return addNestedCondition(condition, instance -> {
+            consumer.accept(instance);
+            if (instance.isNonEmptyOfNormal()) {
+                prefix.doIt();
+            }
+        });
+    }
+
     /**
-     * 多重嵌套查询条件
+     * 多重嵌套查询条件，忽略未添加普通条件的嵌套组。
      *
      * @param condition 查询条件值
      */
@@ -507,7 +529,9 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
         return maybeDo(condition, () -> {
             final Children instance = instance();
             consumer.accept(instance);
-            appendSqlSegments(APPLY, instance);
+            if (instance.isNonEmptyOfNormal()) {
+                appendSqlSegments(APPLY, instance);
+            }
         });
     }
 
@@ -768,7 +792,7 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
      * @param columns 多字段
      */
     protected String columnsToString(List<R> columns) {
-        return columns.stream().map(this::columnToString).collect(joining(StringPool.COMMA));
+        return columns.stream().filter(Objects::nonNull).map(this::columnToString).collect(joining(StringPool.COMMA));
     }
 
     @Override
