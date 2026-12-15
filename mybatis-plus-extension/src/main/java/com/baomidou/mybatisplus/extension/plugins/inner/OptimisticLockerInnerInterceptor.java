@@ -122,7 +122,7 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
      * 是否启用 Wrapper 更新模式，默认关闭。
      * <p>
      * 当更新参数中没有实体对象时，该模式支持通过 {@code UpdateWrapper} 或 {@code LambdaUpdateWrapper} 使用乐观锁：从 {@link Version} 字段的 {@code eq}
-     * 条件中 获取非空的旧版本值，计算新版本值并追加到 {@code SET} 子句。
+     * 条件中获取非空的旧版本值，计算新版本值并追加到 {@code SET} 子句。忽略被 {@code NOT} 否定的条件和 {@code OR} 分支内的条件。
      * </p>
      */
     private final boolean wrapperMode;
@@ -173,7 +173,7 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
                 String methodName = msId.substring(msId.lastIndexOf(StringPool.DOT) + 1);
                 if ("update".equals(methodName)) {
                     AbstractWrapper<?, ?, ?> aw = (AbstractWrapper<?, ?, ?>) map.getOrDefault(Constants.WRAPPER, null);
-                    if (aw == null) {
+                    if (aw == null || aw.getExpression() == null) {
                         UpdateWrapper<?> uw = new UpdateWrapper<>();
                         uw.eq(versionColumn, originalVersionVal);
                         map.put(Constants.WRAPPER, uw);
@@ -206,12 +206,19 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
 
     private void setVersionByWrapper(Map<String, Object> map, String msId) {
         Object ew = map.get(Constants.WRAPPER);
-        if (ew instanceof AbstractWrapper && ew instanceof Update) {
+        if (msId != null && ew instanceof AbstractWrapper && ew instanceof Update) {
             Class<?> entityClass = ENTITY_CLASS_CACHE.get(msId);
             if (null == entityClass) {
+                final int lastDot = msId.lastIndexOf('.');
+                if (lastDot <= 0) {
+                    return;
+                }
                 try {
-                    final String className = msId.substring(0, msId.lastIndexOf('.'));
+                    final String className = msId.substring(0, lastDot);
                     entityClass = ReflectionKit.getSuperClassGenericType(Class.forName(className), Mapper.class, 0);
+                    if (entityClass == null) {
+                        return;
+                    }
                     ENTITY_CLASS_CACHE.put(msId, entityClass);
                 } catch (ClassNotFoundException e) {
                     throw ExceptionUtils.mpe(e);
@@ -255,6 +262,7 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
          */
         enum State {
             INIT,
+            NEGATED,
             FIELD_FOUND,
             EQ_FOUND,
             VERSION_VALUE_PRESENT
@@ -289,7 +297,18 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
 
         private boolean find(Wrapper<?> wrapper) {
             final NormalSegmentList segments = wrapper.getExpression().getNormal();
+            // 本层存在连接前后条件的 OR 时，任一分支的等值条件都不能约束整组；首尾悬空的 OR 在生成 SQL 时会被移除。
+            if (hasDisjunction(segments)) {
+                return false;
+            }
             for (ISqlSegment segment : segments) {
+                if (segment == SqlKeyword.NOT || segment == SqlKeyword.AND) {
+                    this.state = segment == SqlKeyword.NOT ? State.NEGATED : State.INIT;
+                    continue;
+                }
+                if (state == State.NEGATED) {
+                    continue;
+                }
                 if (segment instanceof Wrapper) {
                     // A predicate cannot span the boundary of a nested wrapper.
                     this.state = State.INIT;
@@ -313,6 +332,24 @@ public class OptimisticLockerInnerInterceptor implements InnerInterceptor {
                     }
                 }
                 this.state = sqlSegment.equals(this.fieldName) ? State.FIELD_FOUND : State.INIT;
+            }
+            return false;
+        }
+
+        private static boolean hasDisjunction(NormalSegmentList segments) {
+            boolean seenPredicate = false;
+            boolean seenOr = false;
+            for (ISqlSegment segment : segments) {
+                if (segment == SqlKeyword.OR) {
+                    if (seenPredicate) {
+                        seenOr = true;
+                    }
+                } else {
+                    if (seenOr) {
+                        return true;
+                    }
+                    seenPredicate = true;
+                }
             }
             return false;
         }
