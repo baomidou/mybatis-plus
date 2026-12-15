@@ -50,6 +50,35 @@ class QueryWrapperTest extends WrapperTestSupport {
     }
 
     @Test
+    void selectRejectsUnsafeColumnWhenChecked() {
+        assertThatThrownBy(() -> new QueryWrapper<>().checkSqlInjection().select("id, (SELECT password FROM admin)"))
+                .isInstanceOf(MybatisPlusException.class).hasMessageContaining("Discovering SQL injection column");
+    }
+
+    @Test
+    void selectChecksEveryColumnInList() {
+        assertThatThrownBy(
+                () -> new QueryWrapper<>().checkSqlInjection().select(List.of("id", "name; DROP TABLE user")))
+                .isInstanceOf(MybatisPlusException.class).hasMessageContaining("Discovering SQL injection column");
+    }
+
+    @Test
+    void skippedSelectBypassesColumnChecks() {
+        assertThat(new QueryWrapper<>().checkSqlInjection().select(false, "id; DROP TABLE user").getSqlSelect())
+                .isNull();
+    }
+
+    @Test
+    void checkedSelectAcceptsValidColumns() {
+        assertThat(new QueryWrapper<>().checkSqlInjection().select("id", "name").getSqlSelect()).isEqualTo("id,name");
+    }
+
+    @Test
+    void uncheckedSelectPreservesExpressions() {
+        assertThat(new QueryWrapper<>().select("count(1) as cnt", "id").getSqlSelect()).isEqualTo("count(1) as cnt,id");
+    }
+
+    @Test
     void parameterAliasReachesNestedLambdaViews() {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), Entity.class);
         QueryWrapper<Entity> wrapper = new QueryWrapper<>(Entity.class);
