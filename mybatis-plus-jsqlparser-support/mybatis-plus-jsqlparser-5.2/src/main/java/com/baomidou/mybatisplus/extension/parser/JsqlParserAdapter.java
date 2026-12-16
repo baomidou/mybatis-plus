@@ -122,6 +122,43 @@ public final class JsqlParserAdapter {
             }
 
             @Override
+            public <S> Void visit(AnyComparisonExpression anyComparisonExpression, S context) {
+                if (anyComparisonExpression.getSelect() != null) {
+                    selectConsumer.accept(anyComparisonExpression.getSelect());
+                }
+                return null;
+            }
+
+            @Override
+            public <S> Void visit(AnalyticExpression analyticExpression, S context) {
+                visitIfPresent(analyticExpression.getExpression(), context);
+                visitIfPresent(analyticExpression.getDefaultValue(), context);
+                visitIfPresent(analyticExpression.getOffset(), context);
+                if (analyticExpression.getKeep() != null) {
+                    visitOrderBy(analyticExpression.getKeep().getOrderByElements(), context);
+                }
+                visitIfPresent(analyticExpression.getFilterExpression(), context);
+                visitOrderBy(analyticExpression.getFuncOrderBy(), context);
+                if (analyticExpression.getHavingClause() != null) {
+                    visitIfPresent(analyticExpression.getHavingClause().getExpression(), context);
+                }
+                Limit limit = analyticExpression.getLimit();
+                if (limit != null) {
+                    visitIfPresent(limit.getOffset(), context);
+                    visitIfPresent(limit.getRowCount(), context);
+                    visitIfPresent(limit.getByExpressions(), context);
+                }
+
+                WindowDefinition window = analyticExpression.getWindowDefinition();
+                if (window != null) {
+                    visitIfPresent(window.getPartitionExpressionList(), context);
+                    visitOrderBy(window.getOrderByElements(), context);
+                    visitWindowElement(window.getWindowElement(), context);
+                }
+                return null;
+            }
+
+            @Override
             public <S> Void visit(Function function, S context) {
                 functionConsumer.accept(function);
                 return null;
@@ -136,6 +173,39 @@ public final class JsqlParserAdapter {
             @Override
             public <S> Void visit(TranscodingFunction transcodingFunction, S context) {
                 return visitExpressions(transcodingFunction, context, transcodingFunction.getExpression());
+            }
+
+            private <S> void visitOrderBy(List<OrderByElement> elements, S context) {
+                if (elements != null) {
+                    for (OrderByElement element : elements) {
+                        if (element != null) {
+                            visitIfPresent(element.getExpression(), context);
+                        }
+                    }
+                }
+            }
+
+            private <S> void visitWindowElement(WindowElement element, S context) {
+                if (element != null) {
+                    WindowRange range = element.getRange();
+                    if (range != null) {
+                        visitWindowOffset(range.getStart(), context);
+                        visitWindowOffset(range.getEnd(), context);
+                    }
+                    visitWindowOffset(element.getOffset(), context);
+                }
+            }
+
+            private <S> void visitWindowOffset(WindowOffset offset, S context) {
+                if (offset != null) {
+                    visitIfPresent(offset.getExpression(), context);
+                }
+            }
+
+            private <S> void visitIfPresent(Expression expression, S context) {
+                if (expression != null) {
+                    expression.accept(this, context);
+                }
             }
         }, null);
     }

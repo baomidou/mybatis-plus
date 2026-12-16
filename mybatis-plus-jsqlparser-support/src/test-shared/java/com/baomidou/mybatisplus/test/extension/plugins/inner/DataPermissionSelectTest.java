@@ -72,6 +72,24 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerProjectionSubqueryCases() {
+        addSql2("SELECT ARRAY_AGG(id ORDER BY (SELECT id FROM role)) OVER (PARTITION BY dept_id) FROM user", """
+                SELECT ARRAY_AGG(id ORDER BY (SELECT id FROM role WHERE role.allowed = 1)) \
+                OVER (PARTITION BY dept_id ) FROM user WHERE user.allowed = 1""");
+        addSql2("""
+                SELECT SUM(id) FILTER (WHERE EXISTS (SELECT 1 FROM role)) OVER (PARTITION BY (SELECT id FROM dept) \
+                ORDER BY (SELECT id FROM item)) FROM user""", """
+                SELECT SUM(id) FILTER (WHERE EXISTS (SELECT 1 FROM role WHERE role.allowed = 1)) \
+                OVER (PARTITION BY (SELECT id FROM dept WHERE dept.allowed = 1) \
+                ORDER BY (SELECT id FROM item WHERE item.allowed = 1)) FROM user WHERE user.allowed = 1""");
+        addSql2("SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY (SELECT id FROM role)) FROM user", """
+                SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY (SELECT id FROM role WHERE role.allowed = 1)) \
+                FROM user WHERE user.allowed = 1""");
+        addSql2("SELECT LAG((SELECT n FROM a), (SELECT n FROM b), (SELECT n FROM c)) OVER (ORDER BY id) FROM user", """
+                SELECT LAG((SELECT n FROM a WHERE a.allowed = 1), (SELECT n FROM b WHERE b.allowed = 1), \
+                (SELECT n FROM c WHERE c.allowed = 1)) OVER (ORDER BY id) FROM user WHERE user.allowed = 1""");
+        addSql2("SELECT SUM(id) OVER (ORDER BY id ROWS (SELECT n FROM item) PRECEDING) FROM user", """
+                SELECT SUM(id) OVER (ORDER BY id ROWS (SELECT n FROM item WHERE item.allowed = 1) PRECEDING) \
+                FROM user WHERE user.allowed = 1""");
         addSql2("SELECT TRIM(BOTH '0' FROM (SELECT MAX(name) FROM role)) FROM user", """
                 SELECT Trim( BOTH '0' FROM (SELECT MAX(name) FROM role WHERE role.allowed = 1) ) FROM user \
                 WHERE user.allowed = 1""");
@@ -108,6 +126,13 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerPredicateSubqueryCases() {
+        for (String comparison : new String[]{"= ANY", "> ALL", "< SOME"}) {
+            String predicate = "id " + comparison + "(SELECT user_id FROM role WHERE role.allowed = 1)";
+            addSql3(
+                    "SELECT id FROM user WHERE id " + comparison + " (SELECT user_id FROM role)",
+                    "SELECT id FROM user WHERE user.allowed = 1 AND " + predicate,
+                    "SELECT id FROM user WHERE " + predicate + " AND user.allowed = 1");
+        }
         addSql3("SELECT id FROM item WHERE COALESCE((SELECT val FROM order), 0) = 1", """
                 SELECT id FROM item WHERE item.allowed = 1 AND COALESCE((SELECT val FROM order WHERE \
                 order.allowed = 1), 0) = 1""", """
