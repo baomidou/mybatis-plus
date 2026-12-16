@@ -1,4 +1,4 @@
-package com.baomidou.mybatisplus.test.h2;
+package com.baomidou.mybatisplus.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.extension.plugins.datasource.DataSourceProperty;
@@ -10,7 +10,6 @@ import com.baomidou.mybatisplus.extension.plugins.datasource.ShardingContext;
 import com.baomidou.mybatisplus.extension.plugins.datasource.ShardingDatasource;
 import com.baomidou.mybatisplus.extension.plugins.datasource.ShardingHelper;
 import com.baomidou.mybatisplus.extension.plugins.datasource.ShardingProperties;
-import com.baomidou.mybatisplus.extension.plugins.inner.ShardingInnerInterceptor;
 import org.apache.ibatis.builder.StaticSqlSource;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.mapping.BoundSql;

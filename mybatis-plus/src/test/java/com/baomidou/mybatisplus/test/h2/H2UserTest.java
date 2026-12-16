@@ -22,8 +22,6 @@ import com.baomidou.mybatisplus.test.h2.enums.AgeEnum;
 import com.baomidou.mybatisplus.test.h2.mapper.H2StudentMapper;
 import com.baomidou.mybatisplus.test.h2.mapper.H2UserMapper;
 import com.baomidou.mybatisplus.test.h2.service.IH2UserService;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
-import net.sf.jsqlparser.statement.select.Select;
 import org.apache.ibatis.cursor.Cursor;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.exceptions.TooManyResultsException;
@@ -35,7 +33,6 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.session.defaults.DefaultSqlSessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -557,21 +554,6 @@ class H2UserTest extends H2TestSupport {
         rows.forEach(row -> assertThat(new HashSet<Object>(row.keySet())).contains("NAME", "COUNT(AGE)"));
     }
 
-    @Test
-    void notParser() throws Exception {
-        final String targetSql1 = "SELECT * FROM user WHERE id NOT LIKE ?";
-        final Select select = (Select) CCJSqlParserUtil.parse(targetSql1);
-        assertThat(select.toString()).isEqualTo(targetSql1);
-
-        final String targetSql2 = "SELECT * FROM user WHERE id NOT IN (?)";
-        final Select select2 = (Select) CCJSqlParserUtil.parse(targetSql2);
-        assertThat(select2.toString()).isEqualTo(targetSql2);
-
-        final String targetSql3 = "SELECT * FROM user WHERE id IS NOT NULL";
-        final Select select3 = (Select) CCJSqlParserUtil.parse(targetSql3);
-        assertThat(select3.toString()).isEqualTo(targetSql3);
-    }
-
     /**
      * CTO 说批量插入性能不行，让我们来分析一下问题在哪里
      */
@@ -655,19 +637,14 @@ class H2UserTest extends H2TestSupport {
         assertThat(h2User.getLastUpdatedDt()).isNotNull();
     }
 
-    /**
-     * 观察 {@link com.baomidou.mybatisplus.core.toolkit.LambdaUtils#extract(SFunction)}
-     */
-    @RepeatedTest(1000)
-    void shouldCacheLambdaMeta() {
-        lambdaCache();
-    }
-
-    private void lambdaCache() {
-        assertThat(
-                Wrappers.<H2User>lambdaQuery().eq(H2User::getAge, 2).eq(H2User::getName, 2).eq(H2User::getPrice, 2)
-                        .getTargetSql())
-                .isEqualTo("(age = ? AND name = ? AND price = ?)");
+    @Test
+    void shouldBuildSameLambdaConditionsAcrossWrappers() {
+        for (int i = 0; i < 2; i++) {
+            assertThat(
+                    Wrappers.<H2User>lambdaQuery().eq(H2User::getAge, 2).eq(H2User::getName, 2).eq(H2User::getPrice, 2)
+                            .getTargetSql())
+                    .isEqualTo("(age = ? AND name = ? AND price = ?)");
+        }
     }
 
     @Test

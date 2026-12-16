@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.util.Properties;
@@ -55,11 +56,11 @@ class JSqlParserTest {
         assertThat(parse2.toString()).isEqualTo("UPDATE test SET a = a + -110");
     }
 
-    @Test
-    void notLikeParser() throws Exception {
-        final String targetSql = "SELECT * FROM tableName WHERE id NOT LIKE ?";
-        Select select = (Select) CCJSqlParserUtil.parse(targetSql);
-        assertThat(select.toString()).isEqualTo(targetSql);
+    @ParameterizedTest
+    @ValueSource(strings = {"id NOT LIKE ?", "id NOT IN (?)", "id IS NOT NULL"})
+    void shouldParseNegativePredicate(String predicate) throws JSQLParserException {
+        String sql = "SELECT * FROM tableName WHERE " + predicate;
+        assertThat(CCJSqlParserUtil.parse(sql).toString()).isEqualTo(sql);
     }
 
     @Test
