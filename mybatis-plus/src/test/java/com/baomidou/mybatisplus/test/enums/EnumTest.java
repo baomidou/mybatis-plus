@@ -42,14 +42,18 @@ class EnumTest extends DbTestSupport<EnumTest.EntityMapper> {
             assertThat(entity.getEnumInt()).as("枚举正确").isEqualTo(EnumInt.ONE);
             assertThat(entity.getEnumStr()).as("枚举正确").isEqualTo(EnumStr.TWO);
             assertThat(entity.getEnumOrdinal()).as("枚举正确").isEqualTo(EnumOrdinal.TWO);
-            entity.setEnumOrdinal(EnumOrdinal.ONE);
-            m.updateById(entity);
+            entity.setEnumInt(EnumInt.TWO).setEnumOrdinal(EnumOrdinal.ONE);
+            assertThat(m.updateById(entity)).isEqualTo(1);
         });
 
         doTest(m -> {
+            Entity updated = m.selectById(id);
+            assertThat(updated.getEnumInt()).isEqualTo(EnumInt.TWO);
+            assertThat(updated.getEnumOrdinal()).isEqualTo(EnumOrdinal.ONE);
+
             Entity entity = m.findById(id);
             assertThat(entity).as("查出刚刚插入的数据").isNotNull();
-            assertThat(entity.getEnumInt()).as("枚举正确").isEqualTo(EnumInt.ONE);
+            assertThat(entity.getEnumInt()).as("枚举正确").isEqualTo(EnumInt.TWO);
             assertThat(entity.getEnumStr()).as("枚举正确").isEqualTo(EnumStr.TWO);
             assertThat(entity.getEnumOrdinal()).as("枚举正确").isEqualTo(EnumOrdinal.ONE);
         });

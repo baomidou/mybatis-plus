@@ -27,7 +27,7 @@
 | T5 | 每个用例必须有断言；catch 不许吞异常；禁 `Thread.sleep` 当同步 | 机器 + 冻结 | 零断言 7（6 个禁用 + 1 个属 external-db 层，默认不跑）、无用例 `*Test` 0（已清零，改成零容忍）、吞异常 catch 0（零容忍，检查范围含共享夹具）、sleep 1；`assertThat` 不链断言方法零违规 |
 | T6 | `@Disabled` 必须写清原因 | 机器 + 冻结 | 无理由零违规；禁用 6 |
 | T7 | 枚举型公共契约必须配漂移闸门 | 未执行 | 已有闸门 8 处：URL→`DbType`、方言全量、`IdType`、`FieldStrategy`、SQL 注入清单与 `SqlMethod` 模板、wrapper 关键字表、WHERE 片段装配 |
-| T8 | 测试实体类名/表名全局唯一 | 机器 + 冻结 | 同模块共用表名 5 个已登记（`h2user`、`key_generator_model`、`t_simple`、`xxx`、`entity`），新增即红 |
+| T8 | 测试实体类名/表名全局唯一 | 机器 + 冻结 | 同模块共用表名 4 个已登记（`h2user`、`t_simple`、`xxx`、`entity`），新增即红 |
 | T9 | 禁 `@EnabledOnJre` 式永久跳过 | 机器 | 零违规 |
 | T10 | 生产缺陷走 issue + 特征化测试 | 未执行 | — |
 | T11 | 共享测试源必须被 sourceSets 接线 | 机器 | 5 个 `src/test-*` 目录全部有引用方；`test-shared-fury` 恰好只进带 `fury-core` 的两个版本模块；四个 JSqlParser 版本模块都接了公共共享源 |
@@ -234,7 +234,7 @@ wrapper 那一侧同理：
 `TABLE_NAME_INFO_CACHE`、`LambdaUtils` 的 `CACHE`）且没有 `clearAll()`，同名实体会跨用例串状态。
 新增测试实体类和表名带主题前缀，约定 `zz_<主题>_user` 这种形式，保证全仓不撞。
 表名这一半已经由 `sharedFixtureTableNamesStayRegistered` 机器盯住：同一模块内两个以上测试实体共用一个
-`@TableName` 就红，存量的 5 个（同一张表测不同注解/主键类型、kotlin 与多模板的平行夹具、占位表名）
+`@TableName` 就红，存量的 4 个（Java 与 Kotlin 的共享夹具、多模板的平行夹具、占位表名）
 登记在 `REGISTERED_SHARED_TABLE_NAMES`，只准减不准加。按模块统计是因为每个模块的测试各起一个 JVM，
 跨模块重名（`sys_user` 在 core、spring、extension 各有一份实体）碰不到同一份缓存，不算违规。
 
