@@ -7,13 +7,17 @@ import com.baomidou.mybatisplus.extension.parser.JsqlParserGlobal;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.update.Update;
 import org.apache.ibatis.mapping.BoundSql;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.session.Configuration;
+import org.apache.ibatis.type.ObjectTypeHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -22,11 +26,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -42,7 +49,7 @@ class DataChangeRecorderInnerInterceptorTest {
     @BeforeEach
     public void initProperties() {
         Properties properties = new Properties();
-        properties.put("ignoredTableColumns", "table_name1.column1,column2; h2user.*; *.column1,COLUMN2");
+        properties.put("ignoredTableColumns", "`table_name1`.[column1],\"column2\"; h2user.*; *.column1,COLUMN2");
         interceptor.setProperties(properties);
     }
     @Test
@@ -85,6 +92,23 @@ class DataChangeRecorderInnerInterceptorTest {
     }
 
     @Test
+    void recordsSingleInsertParametersWithoutReadingBeanProperties() throws Exception {
+        Configuration configuration = new Configuration();
+        configuration.getTypeHandlerRegistry().register(StringBuilder.class, ObjectTypeHandler.class);
+        var source = configuration.getDefaultScriptingLanguageInstance()
+                .createSqlSource(configuration, "INSERT INTO audit_item (note) VALUES (#{note})", Object.class);
+        LocalDateTime timestamp = LocalDateTime.of(2026, 1, 2, 3, 4);
+        for (Object value : List.of(
+                timestamp, timestamp.toLocalDate(), timestamp.toLocalTime(), Instant.EPOCH, new UUID(0, 1),
+                new byte[]{1}, AuditStatus.UPDATED, new StringBuilder("custom"))) {
+            BoundSql boundSql = source.getBoundSql(value);
+            Insert insert = (Insert) JsqlParserGlobal.parse(boundSql.getSql());
+            assertThat(interceptor.processInsert(insert, boundSql).getChangedData())
+                    .isEqualTo("[{\"NOTE\":\"null->" + (value == AuditStatus.UPDATED ? 7 : value) + "\"}]");
+        }
+    }
+
+    @Test
     void recordsEachSingleColumnInsertRowByPosition() throws Exception {
         Configuration configuration = new Configuration();
         String sql = "INSERT INTO audit_item (note) VALUES (#{first}), (#{second})";
@@ -99,12 +123,28 @@ class DataChangeRecorderInnerInterceptorTest {
     @Test
     void processUpdate() {
         final Update update = new Update();
-        update.setTable(new Table("H2USER"));
+        update.setTable(new Table("`H2USER`"));
         final DataChangeRecorderInnerInterceptor.OperationResult operationResult = interceptor
                 .processUpdate(update, null, null, null);
-        assertThat("H2USER:*").isEqualTo(operationResult.getTableName());
+        assertThat(operationResult.getTableName()).isEqualTo("H2USER:*");
         assertThat(operationResult.isRecordStatus()).isFalse();
         assertThat(operationResult.getChangedData()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETE a, b FROM audit_item a JOIN audit_ref b ON a.id = b.id",
+            "DELETE a FROM audit_item a WHERE a.id = 1",
+            "DELETE FROM audit_item JOIN audit_ref ON audit_item.id = audit_ref.id",
+            "DELETE FROM audit_item USING audit_ref WHERE audit_item.id = audit_ref.id",
+            "WITH ids AS (SELECT id FROM audit_ref) DELETE FROM audit_item WHERE id IN (SELECT id FROM ids)"})
+    void skipsDeleteWhenTheTargetRowsCannotBeDetermined(String sql) throws Exception {
+        Configuration configuration = new Configuration();
+        var source = configuration.getDefaultScriptingLanguageInstance().createSqlSource(configuration, sql, Map.class);
+        var ms = new MappedStatement.Builder(configuration, "delete", source, SqlCommandType.DELETE).build();
+        var result = interceptor.processDelete((Delete) JsqlParserGlobal.parse(sql), ms, ms.getBoundSql(null), null);
+
+        assertThat(result.isRecordStatus()).isFalse();
+        assertThat(result.getChangedData()).isNull();
     }
 
     @ParameterizedTest
@@ -132,22 +172,23 @@ class DataChangeRecorderInnerInterceptorTest {
     }
 
     @Test
-    void deparsesAuditSelectWithTheOriginalWhereAndLimitParameterPositions() throws Exception {
+    void deparsesAuditSelectWithTheOriginalWhereOrderByAndLimitParameterPositions() throws Exception {
         Update update = (Update) JsqlParserGlobal.parse(
                 "UPDATE audit_item SET note = CONCAT(?, ?) "
-                        + "WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? LIMIT ?");
+                        + "WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? ORDER BY id + ? LIMIT ?");
         PlainSelect select = new PlainSelect();
         select.setFromItem(update.getTable());
         select.setSelectItems(List.of(new SelectItem<>(new AllColumns())));
         select.setWhere(update.getWhere());
+        select.setOrderByElements(update.getOrderByElements());
         select.setLimit(update.getLimit());
         List<Integer> positions = new ArrayList<>();
 
         String sql = JsqlParserAdapter.deparseSelect(select, parameter -> positions.add(parameter.getIndex()));
 
         assertThat(sql).isEqualTo(
-                "SELECT * FROM audit_item WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? LIMIT ?");
-        assertThat(positions).containsExactly(3, 4, 5);
+                "SELECT * FROM audit_item WHERE id IN (SELECT id FROM audit_item WHERE id = ?) AND status = ? ORDER BY id + ? LIMIT ?");
+        assertThat(positions).containsExactly(3, 4, 5, 6);
     }
 
     @Test

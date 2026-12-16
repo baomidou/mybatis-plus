@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor.DataUpdateLimitationException;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor.OperationResult;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,20 +13,28 @@ import lombok.Data;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.mapping.MappedStatement;
+import org.apache.ibatis.mapping.SqlCommandType;
 import org.apache.ibatis.plugin.Interceptor;
+import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 @Tag("integration")
 class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.DeliveryMapper> {
 
+    private DataChangeRecorderInnerInterceptor recorder;
     private OperationResult recorded;
 
     @ParameterizedTest
@@ -119,6 +128,59 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
     }
 
     @Test
+    void recordsQuotedColumnAndPrimaryKey() {
+        jdbcTemplate.update("INSERT INTO delivery_note (id, note) VALUES (42, 'old')");
+        doTestAutoCommit(mapper -> assertThat(mapper.updateQuotedNote(42L, "new")).isOne());
+
+        assertThat(recorded.getChangedData()).isEqualTo("[{\"ID\":\"42\",\"NOTE\":\"old->new\"}]");
+    }
+
+    @Test
+    void recordsSingleTimestampParameter() {
+        jdbcTemplate.execute("ALTER TABLE delivery_note ADD updated_at TIMESTAMP");
+        jdbcTemplate.update("INSERT INTO delivery_note (id, updated_at) VALUES (42, '2026-01-01 12:00:00')");
+        doTestAutoCommit(mapper -> assertThat(mapper.updateTimestamp(LocalDateTime.of(2026, 1, 2, 12, 0))).isOne());
+
+        assertThat(recorded.getChangedData())
+                .isEqualTo("[{\"ID\":\"42\",\"UPDATED_AT\":\"2026-01-01T12:00->2026-01-02T12:00\"}]");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SqlCommandType.class, names = {"UPDATE", "DELETE"})
+    void auditsOnlyTheLastRowWithOrderByAndBoundLimit(SqlCommandType command) {
+        jdbcTemplate.update("INSERT INTO delivery_note (id, note) VALUES (42, 'first'), (43, 'last')");
+        boolean update = command == SqlCommandType.UPDATE;
+        String sql = "<script><bind name='limit' value='1'/>"
+                + (update ? "UPDATE delivery_note SET note = #{note}" : "DELETE FROM delivery_note")
+                + " WHERE id >= #{id} ORDER BY id DESC LIMIT #{limit}</script>";
+        audit(command, sql, Map.of("id", 42L, "note", "new"));
+
+        assertThat(recorded.isRecordStatus()).isTrue();
+        assertThat(recorded.getChangedData())
+                .isEqualTo(update ? "[{\"ID\":\"43\",\"NOTE\":\"last->new\"}]" : "[{\"ID\":\"43\",\"NOTE\":\"last\"}]");
+    }
+
+    @Test
+    void checksTableLimitWithoutBindingTheSkippedDeleteCte() {
+        jdbcTemplate.update("INSERT INTO delivery_note (id, note) VALUES (42, 'first'), (43, 'last')");
+        recorder.configTableLimitation("[delivery_note]", 1).openBatchUpdateLimitation();
+        String sql = "WITH ids AS (SELECT #{other} AS id) DELETE FROM `delivery_note` WHERE id >= #{id}";
+        assertThatThrownBy(() -> audit(SqlCommandType.DELETE, sql, Map.of("other", 99L, "id", 42L)))
+                .isInstanceOf(DataUpdateLimitationException.class);
+    }
+
+    // H2 忽略 UPDATE 的 ORDER BY，且不支持 DELETE 排序，只执行准备阶段的回查。
+    private void audit(SqlCommandType command, String sql, Map<String, Object> parameters) {
+        var configuration = sqlSessionFactory.getConfiguration();
+        var source = configuration.getDefaultScriptingLanguageInstance().createSqlSource(configuration, sql, Map.class);
+        var ms = new MappedStatement.Builder(configuration, "audit", source, command).build();
+        var handler = configuration.newStatementHandler(null, ms, parameters, RowBounds.DEFAULT, null, null);
+        try (var session = sqlSession(null)) {
+            recorder.beforePrepare(handler, session.getConnection(), null);
+        }
+    }
+
+    @Test
     void limitsTheAuditLookupWhenTheUpdateUsesABoundLimit() throws Exception {
         jdbcTemplate.update("INSERT INTO delivery_note (id, note) VALUES (42, 'old'), (43, 'old')");
         doTestAutoCommit(mapper -> assertThat(mapper.updateNoteWithLimit(42L, "new", 1)).isOne());
@@ -148,13 +210,14 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
     @Override
     protected List<Interceptor> interceptors() {
         var interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new DataChangeRecorderInnerInterceptor() {
+        recorder = new DataChangeRecorderInnerInterceptor() {
 
             @Override
             protected void dealOperationResult(OperationResult result) {
                 recorded = result;
             }
-        });
+        };
+        interceptor.addInnerInterceptor(recorder);
         return List.of(interceptor);
     }
 
@@ -175,6 +238,12 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
 
         @Update("UPDATE delivery_note SET note = #{note} WHERE id >= #{id} LIMIT #{limit}")
         int updateNoteWithLimit(@Param("id") long id, @Param("note") String note, @Param("limit") int limit);
+
+        @Update("UPDATE `delivery_note` SET `note` = #{note} WHERE `id` = #{id}")
+        int updateQuotedNote(@Param("id") long id, @Param("note") String note);
+
+        @Update("UPDATE delivery_note SET updated_at = #{timestamp} WHERE id = 42")
+        int updateTimestamp(LocalDateTime timestamp);
     }
 
     record NoteInput(long key, String memo) {
