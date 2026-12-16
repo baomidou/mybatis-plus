@@ -151,11 +151,9 @@ class TestConventionTest {
 
     /**
      * T5 零断言用例数量（含 @Disabled 的用例，通过本文件或基类的辅助方法间接断言的不计入，2026-10-21 实测）。<br>
-     * 剩下 7 个都有明确落点，补不了不是漏了：6 个挂在真实外部库上（达梦、Oracle、PostgreSQL、MySQL 与 ZooKeeper）， 1 个在 {@code PostgresqlTest}——它和
-     * {@code GaussdbTest}、{@code PhoenixTest} 都标了 {@code @Tag("external-db")}， 默认 {@code test} 按 {@code excludeTags}
-     * 把它们排除，编译但不执行（主干不再有按包整排的 exclude）。 前者等连库补断言，后者等 external-db 分层真跑一轮，都不该由默认执行集负责。
+     * 剩余 6 个用例依赖真实数据库或本机 ZooKeeper，均已通过 {@code @Disabled} 说明依赖条件。
      */
-    private static final int MAX_ASSERTION_FREE_CASES = 7;
+    private static final int MAX_ASSERTION_FREE_CASES = 6;
 
     /**
      * T6 显式禁用用例数量。
@@ -188,10 +186,10 @@ class TestConventionTest {
 
     /**
      * T8 同一测试模块中被两个以上测试实体共用的表名。{@code TableInfoHelper.TABLE_NAME_INFO_CACHE} 以表名为键、后写覆盖前写， 共用一张表的实体会互相顶掉，聚合模块那套共享 H2
-     * 库还会让它们在数据上串味。按模块统计，避免把独立版本模块里的源码副本误判为运行时冲突。 这里登记的都是有意的变体：{@code h2user} 供 Java 和 Kotlin 夹具共用，{@code t_simple}
-     * 是多模板的平行夹具，{@code xxx}/{@code entity} 是占位表名。只准减不准加，新夹具必须按 {@code zz_<主题>_xxx} 换名。
+     * 库还会让它们在数据上串味。按模块统计，避免把独立版本模块里的源码副本误判为运行时冲突。 这里登记的都是有意的变体：{@code t_simple} 是多模板的平行夹具，{@code xxx}/{@code entity}
+     * 是占位表名。只准减不准加，新夹具必须按 {@code zz_<主题>_xxx} 换名。
      */
-    private static final Set<String> REGISTERED_SHARED_TABLE_NAMES = Set.of("entity", "h2user", "t_simple", "xxx");
+    private static final Set<String> REGISTERED_SHARED_TABLE_NAMES = Set.of("entity", "t_simple", "xxx");
 
     /**
      * T2 整文件复制出来的同名测试类，去重前不允许新增。 2026-11-11 收完最后一批：JSqlParser 四版本模块的 17 个共享测试、spring-boot-starter 按 Boot 版本复制的
@@ -208,12 +206,6 @@ class TestConventionTest {
      * {@link #mirrorsMainClass}），登记只是给新增这种同名留一道评审关口。
      */
     private static final Set<String> REGISTERED_MIRRORED_NAMES = Set.of("TableInfoTest");
-
-    /**
-     * T5 用 Thread.sleep 当同步的文件。
-     */
-    private static final Set<String> REGISTERED_THREAD_SLEEP_FILES = Set
-            .of("mybatis-plus/src/test/java/com/baomidou/mybatisplus/test/postgresql/PostgresqlTest.java");
 
     /**
      * T9 使用 {@code @EnabledOnJre} / {@code @DisabledOnJre} 按 JDK 版本门禁的文件。<br>
@@ -449,14 +441,14 @@ class TestConventionTest {
     }
 
     @Test
-    void threadSleepStaysRegistered() {
+    void noTestUsesThreadSleep() {
         Set<String> found = new TreeSet<>();
         for (Source source : TEST_SOURCES) {
             if (source.blanks().contains("Thread.sleep")) {
                 found.add(source.path());
             }
         }
-        assertThat(found).as("T5 用 Thread.sleep 当同步的文件必须逐个登记").isEqualTo(REGISTERED_THREAD_SLEEP_FILES);
+        assertThat(found).as("T5 禁止用 Thread.sleep 当同步手段").isEmpty();
     }
 
     /**

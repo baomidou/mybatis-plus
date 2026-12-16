@@ -6,7 +6,7 @@ import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.util.*
 
-@TableName("h2user")
+@TableName("zz_kotlin_user")
 class KtH2User {
 
     @TableId

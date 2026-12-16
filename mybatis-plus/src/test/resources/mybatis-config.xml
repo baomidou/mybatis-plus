@@ -20,6 +20,6 @@
     </environments>
 
     <mappers>
-        <mapper class="com.baomidou.mybatisplus.test.h2.mapper.H2UserMapper"/>
+        <mapper class="com.baomidou.mybatisplus.test.MybatisTest$NativeUserMapper"/>
     </mappers>
 </configuration>

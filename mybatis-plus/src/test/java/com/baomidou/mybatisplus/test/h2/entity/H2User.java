@@ -22,9 +22,11 @@ import java.util.Date;
 /* 表名 value 注解【 驼峰命名可无 】, resultMap 注解测试【 映射 xml 的 resultMap 内容 】 */
 @Data
 @Accessors(chain = true)
-@TableName("h2user")
+@TableName(value = H2User.TABLE_NAME, keepGlobalPrefix = true)
 @EqualsAndHashCode(callSuper = true)
 public class H2User extends SuperEntity {
+
+    public static final String TABLE_NAME = "h2user";
 
     /* 测试忽略验证 */
     private String name;
@@ -58,6 +60,27 @@ public class H2User extends SuperEntity {
 
     @TableField("created_dt")
     private LocalDateTime createdDt;
+
+    public static String tableSql(String tableName) {
+        return """
+                CREATE TABLE IF NOT EXISTS %1$s (
+                    test_id BIGINT NOT NULL AUTO_INCREMENT,
+                    name VARCHAR(30),
+                    age INT,
+                    test_type INT,
+                    test_date DATETIME,
+                    price DECIMAL(10,2),
+                    desc VARCHAR(30),
+                    version INT,
+                    created_dt TIMESTAMP,
+                    last_updated_dt TIMESTAMP,
+                    deleted INT DEFAULT 0,
+                    PRIMARY KEY (test_id)
+                );
+                COMMENT ON COLUMN %1$s.test_id IS 'PK';
+                COMMENT ON COLUMN %1$s.name IS 'USERNAME';
+                """.formatted(tableName);
+    }
 
     public H2User() {
 

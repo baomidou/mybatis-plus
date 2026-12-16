@@ -1,15 +1,17 @@
 package com.baomidou.mybatisplus.test;
 
+import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.core.MybatisSqlSessionFactoryBuilder;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.handlers.MybatisEnumTypeHandler;
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.MybatisBatchUtils;
 import com.baomidou.mybatisplus.test.h2.entity.H2User;
 import com.baomidou.mybatisplus.test.h2.enums.AgeEnum;
-import com.baomidou.mybatisplus.test.h2.mapper.H2UserMapper;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.io.Resources;
-import org.apache.ibatis.jdbc.ScriptRunner;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -48,7 +50,7 @@ class MybatisTest {
     private static DataSource dataSource;
 
     @BeforeAll
-    public static void init() throws IOException, SQLException {
+    public static void init() throws IOException {
         Reader reader = Resources.getResourceAsReader("mybatis-config.xml");
         sqlSessionFactory = new MybatisSqlSessionFactoryBuilder().build(reader);
         dataSource = sqlSessionFactory.getConfiguration().getEnvironment().getDataSource();
@@ -59,21 +61,16 @@ class MybatisTest {
          *  请自行注册处理非MP枚举处理类的原生枚举类型
          */
         typeHandlerRegistry.register(AgeEnum.class, MybatisEnumTypeHandler.class); //这里我举起了个栗子
-        Connection connection = dataSource.getConnection();
-        ScriptRunner scriptRunner = new ScriptRunner(connection);
-        scriptRunner.runScript(Resources.getResourceAsReader("h2/user.ddl.sql"));
+        DbTestSupport.initializeDatabase(dataSource, List.of(H2User.tableSql("zz_native_mybatis_user")), null);
     }
 
-    /**
-     * 这里连的是和 Spring 用例同一个 {@code jdbc:h2:mem:test}，别的类插入的行会一直留在库里， 所以用例进出都要把自己那批固定主键物理删掉：
-     * 不然"回滚后查不到""插入前不存在"这类断言就成了看谁先跑。
-     */
+    /** 清理固定主键，保证每个批处理用例能独立运行。 */
     @BeforeEach
     @AfterEach
     void purgeOwnRows() throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.executeUpdate(
-                    "DELETE FROM h2user WHERE test_id IN (66, 1000, 1001, 2000, 2001, 3000, 3001, "
+                    "DELETE FROM zz_native_mybatis_user WHERE test_id IN (66, 1000, 1001, 2000, 2001, 3000, 3001, "
                             + "4000, 4010, 4011, 4015, 4016, 4020, 11010, 11011)");
         }
     }
@@ -83,19 +80,20 @@ class MybatisTest {
         // 名字每次换一个，count/delete 的条数才只跟自己插的两行有关（NAME 列只有 30 个字符，取 uuid 前段）
         String name = "mt-" + UUID.randomUUID().toString().substring(0, 12);
         try (SqlSession sqlSession = sqlSessionFactory.openSession(true)) {
-            H2UserMapper mapper = sqlSession.getMapper(H2UserMapper.class);
+            NativeUserMapper mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.myInsertWithNameVersion(name, 2)).isEqualTo(1);
-            assertThat(mapper.insert(new H2User(name))).isEqualTo(1);
-            assertThat(mapper.selectCount(new QueryWrapper<H2User>().lambda().eq(H2User::getName, name))).isEqualTo(2);
-            assertThat(mapper.delete(new QueryWrapper<H2User>().lambda().eq(H2User::getName, name))).isEqualTo(2);
-            H2User h2User = new H2User(66L, "66666", AgeEnum.THREE, 666);
+            assertThat(mapper.insert(new NativeUser(name))).isEqualTo(1);
+            assertThat(mapper.selectCount(new QueryWrapper<NativeUser>().lambda().eq(H2User::getName, name)))
+                    .isEqualTo(2);
+            assertThat(mapper.delete(new QueryWrapper<NativeUser>().lambda().eq(H2User::getName, name))).isEqualTo(2);
+            NativeUser h2User = new NativeUser(66L, "66666", AgeEnum.THREE, 666);
             assertThat(mapper.insert(h2User)).isEqualTo(1);
             h2User.setName("7777777777");
-            H2User user = mapper.selectById(66L);
+            NativeUser user = mapper.selectById(66L);
             assertThat(user).isNotNull();
             assertThat(user.getAge()).isEqualTo(AgeEnum.THREE);
             assertThat(user.getTestType()).isNotNull();
-            assertThat(mapper.updateById(new H2User(66L, "777777"))).isEqualTo(1);
+            assertThat(mapper.updateById(new NativeUser(66L, "777777"))).isEqualTo(1);
             assertThat(mapper.deleteById(66L)).isEqualTo(1);
             assertThat(mapper.selectById(66L)).isNull();
         }
@@ -103,11 +101,11 @@ class MybatisTest {
 
     @Test
     void shouldBatchInsertWithAutoCommitFalse() {
-        var userList = List.of(new H2User(2000L, "测试"), new H2User(2001L, "测试"));
-        MybatisBatchUtils.execute(sqlSessionFactory, userList, H2UserMapper.class.getName() + ".insert");
+        var userList = List.of(new NativeUser(2000L, "测试"), new NativeUser(2001L, "测试"));
+        MybatisBatchUtils.execute(sqlSessionFactory, userList, NativeUserMapper.class.getName() + ".insert");
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
-            for (H2User u : userList) {
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
+            for (NativeUser u : userList) {
                 assertThat(mapper.selectById(u.getTestId())).isNotNull();
             }
         }
@@ -117,31 +115,30 @@ class MybatisTest {
     void shouldRollbackBatchOnDuplicateKeyException() {
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(1000L, "测试"), new H2User(1000L, "测试")),
-                        H2UserMapper.class.getName() + ".insert"))
+                        sqlSessionFactory, List.of(new NativeUser(1000L, "测试"), new NativeUser(1000L, "测试")),
+                        NativeUserMapper.class.getName() + ".insert"))
                 .isExactlyInstanceOf(PersistenceException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(1000L)).isNull();
         }
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(1001L, "测试"), new H2User(1001L, "测试")),
-                        H2UserMapper.class.getName() + ".insert", 1))
+                        sqlSessionFactory, List.of(new NativeUser(1001L, "测试"), new NativeUser(1001L, "测试")),
+                        NativeUserMapper.class.getName() + ".insert", 1))
                 .isExactlyInstanceOf(PersistenceException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(1001L)).isNotNull();
         }
     }
 
     @Test
     void shouldRollbackBatchOnProcessorException() {
-        // 1010/1011 是 user.insert.sql 里的种子行，换成没被占用的主键才能断言"回滚后确实查不到"
-        List<H2User> userList = List.of(new H2User(11010L, "测试"), new H2User(11011L, "测试"));
+        List<NativeUser> userList = List.of(new NativeUser(11010L, "测试"), new NativeUser(11011L, "测试"));
         assertThatThrownBy(
-                () -> MybatisBatchUtils
-                        .execute(sqlSessionFactory, userList, H2UserMapper.class.getName() + ".insert", parameter -> {
+                () -> MybatisBatchUtils.execute(
+                        sqlSessionFactory, userList, NativeUserMapper.class.getName() + ".insert", parameter -> {
                             if (parameter.getTestId() == 11011L) {
                                 throw new RuntimeException("出异常了");
                             }
@@ -149,18 +146,18 @@ class MybatisTest {
                         }))
                 .isExactlyInstanceOf(RuntimeException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(11010L)).isNull();
         }
     }
 
     @Test
     void shouldBatchInsertWithAutoCommitTrue() {
-        var userList = List.of(new H2User(3000L, "测试"), new H2User(3001L, "测试"));
-        MybatisBatchUtils.execute(sqlSessionFactory, userList, true, H2UserMapper.class.getName() + ".insert");
+        var userList = List.of(new NativeUser(3000L, "测试"), new NativeUser(3001L, "测试"));
+        MybatisBatchUtils.execute(sqlSessionFactory, userList, true, NativeUserMapper.class.getName() + ".insert");
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
-            for (H2User u : userList) {
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
+            for (NativeUser u : userList) {
                 assertThat(mapper.selectById(u.getTestId())).isNotNull();
             }
         }
@@ -170,20 +167,20 @@ class MybatisTest {
     void shouldRetainPartialResultsOnDuplicateKeyWithAutoCommit() {
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(4000L, "测试"), new H2User(4000L, "测试")), true,
-                        H2UserMapper.class.getName() + ".insert"))
+                        sqlSessionFactory, List.of(new NativeUser(4000L, "测试"), new NativeUser(4000L, "测试")), true,
+                        NativeUserMapper.class.getName() + ".insert"))
                 .isExactlyInstanceOf(PersistenceException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(4000L)).isNotNull();
         }
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(4020L, "测试"), new H2User(4020L, "测试"), 1), true,
-                        H2UserMapper.class.getName() + ".insert"))
+                        sqlSessionFactory, List.of(new NativeUser(4020L, "测试"), new NativeUser(4020L, "测试"), 1), true,
+                        NativeUserMapper.class.getName() + ".insert"))
                 .isExactlyInstanceOf(PersistenceException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(4020L)).isNotNull();
         }
     }
@@ -192,8 +189,8 @@ class MybatisTest {
     void shouldRollbackBatchOnProcessorExceptionWithAutoCommit() {
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(4010L, "测试"), new H2User(4011L, "测试")), true,
-                        H2UserMapper.class.getName() + ".insert", parameter -> {
+                        sqlSessionFactory, List.of(new NativeUser(4010L, "测试"), new NativeUser(4011L, "测试")), true,
+                        NativeUserMapper.class.getName() + ".insert", parameter -> {
                             if (parameter.getTestId() == 4011L) {
                                 throw new RuntimeException("出异常了");
                             }
@@ -201,14 +198,14 @@ class MybatisTest {
                         }))
                 .isExactlyInstanceOf(RuntimeException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(4010L)).isNull();
             assertThat(mapper.selectById(4011L)).isNull();
         }
         assertThatThrownBy(
                 () -> MybatisBatchUtils.execute(
-                        sqlSessionFactory, List.of(new H2User(4015L, "测试"), new H2User(4016L, "测试")), true,
-                        H2UserMapper.class.getName() + ".insert", parameter -> {
+                        sqlSessionFactory, List.of(new NativeUser(4015L, "测试"), new NativeUser(4016L, "测试")), true,
+                        NativeUserMapper.class.getName() + ".insert", parameter -> {
                             if (parameter.getTestId() == 4016L) {
                                 throw new RuntimeException("出异常了");
                             }
@@ -216,10 +213,34 @@ class MybatisTest {
                         }, 1))
                 .isExactlyInstanceOf(RuntimeException.class);
         try (var sqlSession = sqlSessionFactory.openSession()) {
-            var mapper = sqlSession.getMapper(H2UserMapper.class);
+            var mapper = sqlSession.getMapper(NativeUserMapper.class);
             assertThat(mapper.selectById(4015L)).isNotNull();
             assertThat(mapper.selectById(4016L)).isNull();
         }
     }
 
+    interface NativeUserMapper extends BaseMapper<NativeUser> {
+
+        @Insert("INSERT INTO zz_native_mybatis_user (name, version) VALUES (#{name}, #{version})")
+        int myInsertWithNameVersion(@Param("name") String name, @Param("version") int version);
+    }
+
+    @TableName("zz_native_mybatis_user")
+    static class NativeUser extends H2User {
+
+        NativeUser(String name) {
+            super(name);
+        }
+
+        NativeUser(Long id, String name) {
+            super(id, name);
+        }
+
+        NativeUser(Long id, String name, AgeEnum age, Integer testType) {
+            super(id, name, age, testType);
+        }
+
+        NativeUser() {
+        }
+    }
 }

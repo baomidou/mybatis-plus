@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.test.SpringDbTestSupport;
 import com.baomidou.mybatisplus.test.h2.cache.mapper.CacheMapper;
 import com.baomidou.mybatisplus.test.h2.cache.model.CacheModel;
 import com.baomidou.mybatisplus.test.h2.cache.service.ICacheService;
@@ -13,21 +14,38 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(locations = {"classpath:h2/spring-cache-h2.xml"})
+@SpringJUnitConfig(CacheConfig.class)
 @Tag("integration")
-class CacheTest {
+class CacheTest extends SpringDbTestSupport {
+
+    private static final String CACHE_DATA = """
+            DELETE FROM t_cache;
+            INSERT INTO t_cache VALUES (1, 'a'), (2, 'b'), (3, 'c'), (4, 'd'), (5, 'e');
+            """;
+
+    @Override
+    protected List<String> tableSql() {
+        return List.of("""
+                CREATE TABLE IF NOT EXISTS t_cache (
+                    id BIGINT NOT NULL PRIMARY KEY,
+                    name VARCHAR(30) NULL DEFAULT NULL
+                )
+                """);
+    }
+
+    @Override
+    protected String tableDataSql() {
+        return CACHE_DATA;
+    }
 
     @Autowired
     private ICacheService cacheService;
@@ -35,17 +53,8 @@ class CacheTest {
     @Autowired
     private SqlSessionFactory sqlSessionFactory;
 
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("DELETE FROM t_cache");
-        jdbcTemplate.execute("insert into t_cache values (1,'a')");
-        jdbcTemplate.execute("insert into t_cache values (2,'b')");
-        jdbcTemplate.execute("insert into t_cache values (3,'c')");
-        jdbcTemplate.execute("insert into t_cache values (4,'d')");
-        jdbcTemplate.execute("insert into t_cache values (5,'e')");
         getCache().clear();
     }
 

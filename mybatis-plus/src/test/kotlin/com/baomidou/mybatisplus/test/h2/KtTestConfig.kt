@@ -6,7 +6,7 @@ import com.baomidou.mybatisplus.core.injector.DefaultSqlInjector
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor
 import com.baomidou.mybatisplus.spring.MybatisSqlSessionFactoryBean
-import com.baomidou.mybatisplus.test.h2.config.DBConfig
+import com.baomidou.mybatisplus.test.SpringDbTestSupport
 import org.apache.ibatis.session.ExecutorType
 import org.apache.ibatis.session.SqlSessionFactory
 import org.apache.ibatis.type.EnumOrdinalTypeHandler
@@ -22,7 +22,7 @@ import javax.sql.DataSource
  * @author nieqiurong
  */
 @Configuration
-@Import(DBConfig::class)
+@Import(SpringDbTestSupport.DatabaseConfig::class)
 @ComponentScan("com.baomidou.mybatisplus.test.h2.kotlin")
 @MapperScan("com.baomidou.mybatisplus.test.h2.kotlin.mapper")
 open class KtTestConfig {

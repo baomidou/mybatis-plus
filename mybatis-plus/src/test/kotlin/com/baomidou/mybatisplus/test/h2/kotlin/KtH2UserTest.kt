@@ -1,12 +1,12 @@
 package com.baomidou.mybatisplus.test.h2.kotlin
 
-import org.junit.jupiter.api.Tag
-
+import com.baomidou.mybatisplus.test.SpringDbTestSupport
 import com.baomidou.mybatisplus.test.h2.KtTestConfig
 import com.baomidou.mybatisplus.test.h2.kotlin.entity.KtH2User
 import com.baomidou.mybatisplus.test.h2.enums.AgeEnum
 import com.baomidou.mybatisplus.test.h2.kotlin.service.KtH2UserService
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
@@ -22,7 +22,26 @@ import org.springframework.test.context.junit.jupiter.SpringExtension
 @ExtendWith(SpringExtension::class)
 @ContextConfiguration(classes = [KtTestConfig::class])
 @Tag("integration")
-class KtH2UserTest {
+class KtH2UserTest : SpringDbTestSupport() {
+
+    override fun tableSql(): List<String> = listOf(
+        "DROP TABLE IF EXISTS zz_kotlin_user",
+        """
+            CREATE TABLE zz_kotlin_user (
+                test_id BIGINT PRIMARY KEY,
+                name VARCHAR(30), age INT, price DECIMAL(10,2), test_type INT,
+                `desc` VARCHAR(30), test_date DATETIME, version INT,
+                deleted INT DEFAULT 0, created_dt TIMESTAMP, last_updated_dt TIMESTAMP
+            )
+        """.trimIndent()
+    )
+
+    override fun tableDataSql(): String = """
+        INSERT INTO zz_kotlin_user (test_id, name, age, price, test_type, version, deleted)
+        VALUES (101, 'Tomcat', 3, 9.99, 1, 1, 0),
+               (102, 'Jerry', 2, 19.99, 2, 2, 0),
+               (103, 'Bob', 1, 99.99, 3, 3, 0)
+    """.trimIndent()
 
     @Autowired
     private lateinit var userService: KtH2UserService

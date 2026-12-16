@@ -23,9 +23,11 @@ import org.apache.ibatis.type.TypeReference;
 import org.h2.Driver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SimpleDriverDataSource;
+import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.sql.Statement;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
@@ -46,7 +48,7 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
 
     @SuppressWarnings("unchecked")
     public DbTestSupport() {
-        DataSource ds = dataSource();
+        DataSource ds = h2DataSource();
         List<String> tableSql = tableSql();
         String tableDataSql = tableDataSql();
         String mapperXml = mapperXml();
@@ -56,17 +58,7 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
         mapper = (Class<T>) getRawType();
 
         jdbcTemplate = new JdbcTemplate(ds);
-        if (CollectionUtils.isNotEmpty(tableSql)) {
-            for (String sql : tableSql) {
-                if (StringUtils.isNotBlank(sql)) {
-                    jdbcTemplate.execute(sql);
-                }
-            }
-        }
-
-        if (StringUtils.isNotBlank(tableDataSql)) {
-            jdbcTemplate.execute(tableDataSql);
-        }
+        initializeDatabase(ds, tableSql, tableDataSql);
         MybatisSqlSessionFactoryBuilder builder = new MybatisSqlSessionFactoryBuilder();
         Environment environment = new Environment("test", transactionFactory(), ds);
         MybatisConfiguration configuration = new MybatisConfiguration(environment);
@@ -95,7 +87,27 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
         sqlSessionFactory = builder.build(configuration);
     }
 
-    private DataSource dataSource() {
+    public static void initializeDatabase(DataSource dataSource, List<String> tableSql, String tableDataSql) {
+        if (CollectionUtils.isEmpty(tableSql) && StringUtils.isBlank(tableDataSql)) {
+            return;
+        }
+        DatabasePopulatorUtils.execute(connection -> {
+            try (Statement statement = connection.createStatement()) {
+                if (CollectionUtils.isNotEmpty(tableSql)) {
+                    for (String sql : tableSql) {
+                        if (StringUtils.isNotBlank(sql)) {
+                            statement.execute(sql);
+                        }
+                    }
+                }
+                if (StringUtils.isNotBlank(tableDataSql)) {
+                    statement.execute(tableDataSql);
+                }
+            }
+        }, dataSource);
+    }
+
+    static DataSource h2DataSource() {
         SimpleDriverDataSource dataSource = new SimpleDriverDataSource();
         dataSource.setDriver(new Driver());
         dataSource.setUrl("jdbc:h2:mem:test;MODE=mysql;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE");

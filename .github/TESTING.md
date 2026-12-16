@@ -24,10 +24,10 @@
 | T2 | 命名：`<被测类>Test`、简单名全仓唯一、只用 `Test` 后缀 | 机器 | 后缀零违规；同名副本清零（JSqlParser 17 个 + starter 副本 + 4 组跨模块副本已去重，Kotlin 双写改名），只剩 `TableInfoTest` 一组各镜像本模块的同名被测类 |
 | T3 | 每个测试类属于一个层 | 机器 | 5 个层任务入口已注册，且与 `test` 共用 `--add-opens`（`tasks.withType(Test)`）；默认 `test` 排除 external-db/stress/build-metadata；2026-11-11 起含用例的 225 个测试源全部带层标签，漏标即红（按有没有用例筛，不按 `*Test` 文件名） |
 | T4 | 只用 AssertJ，禁裸 `assert`、禁 JUnit 4、禁通配导入 Jupiter | 机器 + 冻结 | 裸 `assert`/JUnit 4/Jupiter 通配导入零违规；可转换 JUnit 断言存量 0（已清零） |
-| T5 | 每个用例必须有断言；catch 不许吞异常；禁 `Thread.sleep` 当同步 | 机器 + 冻结 | 零断言 7（6 个禁用 + 1 个属 external-db 层，默认不跑）、无用例 `*Test` 0（已清零，改成零容忍）、吞异常 catch 0（零容忍，检查范围含共享夹具）、sleep 1；`assertThat` 不链断言方法零违规 |
+| T5 | 每个用例必须有断言；catch 不许吞异常；禁 `Thread.sleep` 当同步 | 机器 + 冻结 | 零断言 6（均已禁用）、无用例 `*Test` 0（已清零，改成零容忍）、吞异常 catch 0（零容忍，检查范围含共享夹具）、sleep 0；`assertThat` 不链断言方法零违规 |
 | T6 | `@Disabled` 必须写清原因 | 机器 + 冻结 | 无理由零违规；禁用 6 |
 | T7 | 枚举型公共契约必须配漂移闸门 | 未执行 | 已有闸门 8 处：URL→`DbType`、方言全量、`IdType`、`FieldStrategy`、SQL 注入清单与 `SqlMethod` 模板、wrapper 关键字表、WHERE 片段装配 |
-| T8 | 测试实体类名/表名全局唯一 | 机器 + 冻结 | 同模块共用表名 4 个已登记（`h2user`、`t_simple`、`xxx`、`entity`），新增即红 |
+| T8 | 测试实体类名/表名全局唯一 | 机器 + 冻结 | 同模块共用表名 3 个已登记（`t_simple`、`xxx`、`entity`），新增即红 |
 | T9 | 禁 `@EnabledOnJre` 式永久跳过 | 机器 | 零违规 |
 | T10 | 生产缺陷走 issue + 特征化测试 | 未执行 | — |
 | T11 | 共享测试源必须被 sourceSets 接线 | 机器 | 5 个 `src/test-*` 目录全部有引用方；`test-shared-fury` 恰好只进带 `fury-core` 的两个版本模块；四个 JSqlParser 版本模块都接了公共共享源 |
@@ -132,10 +132,9 @@ GitHub Actions 工作流（`.github/workflows/build.yml`）采用多 JDK 并行�
 另有一条只能靠人盯：标签过滤发生在 JUnit 平台内部，Gradle 看不见，**某一层的用例数为 0 时任务照样成功**
 （例如 `core` 现在没有 `integration` 层，`testIntegration` 空跑也绿），改了标签就在目标 JDK 上真跑一遍那层。
 
-需要真实数据库、本机中间件（ZooKeeper）的用例属于 `external-db`：`PostgresqlTest`、`GaussdbTest`、
-`PhoenixTest`、`ImadcnIdentifierGeneratorTest` 四个类已经打上这个标签，默认 `test` 按标签排除它们，
-只有 `./gradlew testExternalDb`（或 `test -PincludeTags=external-db`，得连着可用的库）才会跑到；
-`ImadcnIdentifierGeneratorTest` 在此之上还额外挂着 `@Disabled`，原因写在注解里。
+需要真实数据库或本机 ZooKeeper 的用例属于 `external-db` 层。`GaussdbTest` 和
+`ImadcnIdentifierGeneratorTest` 已添加该标签，默认 `test` 会排除它们。`./gradlew testExternalDb`
+可单独运行这一层。`ImadcnIdentifierGeneratorTest` 另有 `@Disabled`，原因写在注解里。
 
 ## T4 断言只用 AssertJ
 
@@ -178,16 +177,11 @@ GitHub Actions 工作流（`.github/workflows/build.yml`）采用多 JDK 并行�
 - 用 `Thread.sleep` 当同步手段。
 
 基线数字是存量欠账：补一个断言就把常量调小一格，禁止调大。用例调用本文件或测试基类里会断言的辅助方法
-（如 `WrapperTestSupport#logSqlWhere`）算已经断言，不计入 7。名为 `*Test` 却不含用例的基类和夹具
+（如 `WrapperTestSupport#logSqlWhere`）算已经断言，不计入 6。名为 `*Test` 却不含用例的基类和夹具
 已经清零：这类文件一律改名 `*Support`/`*Fixture`/`*Sample`，不留登记豁免，新增即红。
 
-`MAX_ASSERTION_FREE_CASES` 与 sleep 登记停在 7 和 1，是因为剩下的都补不动：
-6 个要连真实外部库（MySQL、PostgreSQL、Oracle、达梦）或本机 ZooKeeper，用例本身已经 `@Disabled` 并写明依赖；
-最后 1 个 `PostgresqlTest#shouldExecuteServiceTask` 属于 `external-db` 层——`PostgresqlTest`、`GaussdbTest`、
-`PhoenixTest` 三个类（连同各自的实体、Mapper 与配置共 15 个测试源文件）已经打上 `@Tag("external-db")`，
-由根 `build.gradle` 的 `excludeTags 'external-db'` 排除在默认 `test` 之外，编译但不运行；
-主干不再有 `exclude("**/postgresql/**")` 那种按包整排的写法，"跳过"在测试源码里看得见。
-规范扫描按文件扫、不看标签，所以这条欠账仍记在基线里，别当成已经解决：真要清它得连着库跑一轮补断言。
+`MAX_ASSERTION_FREE_CASES` 为 6，这些用例依赖真实数据库或本机 ZooKeeper，均已用 `@Disabled` 写明依赖。
+测试源码中的 `Thread.sleep` 已清零，规范检查会拒绝新用法。
 
 ## T6 `@Disabled` 必须说清依赖谁
 
@@ -234,7 +228,7 @@ wrapper 那一侧同理：
 `TABLE_NAME_INFO_CACHE`、`LambdaUtils` 的 `CACHE`）且没有 `clearAll()`，同名实体会跨用例串状态。
 新增测试实体类和表名带主题前缀，约定 `zz_<主题>_user` 这种形式，保证全仓不撞。
 表名这一半已经由 `sharedFixtureTableNamesStayRegistered` 机器盯住：同一模块内两个以上测试实体共用一个
-`@TableName` 就红，存量的 4 个（Java 与 Kotlin 的共享夹具、多模板的平行夹具、占位表名）
+`@TableName` 就红，存量的 3 个（多模板的平行夹具与占位表名）
 登记在 `REGISTERED_SHARED_TABLE_NAMES`，只准减不准加。按模块统计是因为每个模块的测试各起一个 JVM，
 跨模块重名（`sys_user` 在 core、spring、extension 各有一份实体）碰不到同一份缓存，不算违规。
 
@@ -274,7 +268,7 @@ T3 的"每类必带层标签"已经在 2026-11-11 落成机器检查，从这份
 
 例外只有两类落点，都在闸门文件顶部：`MAX_ASSERTION_FREE_CASES`、`MAX_DISABLED_CASES`、
 `MAX_PACKAGE_MISMATCHES` 三个数量常量，和 `REGISTERED_DUPLICATE_NAMES`、`REGISTERED_MIRRORED_NAMES`、
-`REGISTERED_THREAD_SLEEP_FILES`、`REGISTERED_SHARED_TABLE_NAMES` 四个登记表。只准降不准升；要放宽必须在评审里写清为什么。
+`REGISTERED_SHARED_TABLE_NAMES` 三个登记表。只准降不准升；要放宽必须在评审里写清为什么。
 T11 不设登记表：接线必须全量正确，漏一个就红。
 清零的欠账不留登记表：可转换 JUnit 断言已经是 `MAX_JUNIT_ASSERTION_FILES = 0`，同名副本已经是
 `REGISTERED_DUPLICATE_NAMES = Set.of()`，

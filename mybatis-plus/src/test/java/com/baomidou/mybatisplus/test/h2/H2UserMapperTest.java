@@ -11,6 +11,9 @@ import com.baomidou.mybatisplus.core.toolkit.MybatisBatchUtils;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
+import com.baomidou.mybatisplus.test.SpringDbTestSupport;
+import com.baomidou.mybatisplus.test.h2.config.H2SpringConfig;
+import com.baomidou.mybatisplus.test.h2.config.MybatisPlusConfig;
 import com.baomidou.mybatisplus.test.h2.entity.H2User;
 import com.baomidou.mybatisplus.test.h2.entity.SuperEntity;
 import com.baomidou.mybatisplus.test.h2.enums.AgeEnum;
@@ -18,14 +21,12 @@ import com.baomidou.mybatisplus.test.h2.mapper.H2UserMapper;
 import org.apache.ibatis.exceptions.PersistenceException;
 import org.apache.ibatis.executor.BatchResult;
 import org.apache.ibatis.session.SqlSessionFactory;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -48,10 +49,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * @author hubin
  * @since 2018-06-05
  */
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(locations = {"classpath:h2/spring-test-h2.xml"})
+@SpringJUnitConfig(H2SpringConfig.class)
+@TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserMapperTest.TABLE_PREFIX)
+@DirtiesContext
 @Tag("integration")
-class H2UserMapperTest extends H2TestSupport {
+class H2UserMapperTest extends SpringDbTestSupport {
+
+    static final String TABLE_PREFIX = "zz_mapper_";
+
+    private static final String TABLE_NAME = TABLE_PREFIX + H2User.TABLE_NAME;
+
+    private static final String NQQ = "聂秋秋";
 
     @Autowired
     protected H2UserMapper userMapper;
@@ -62,33 +70,20 @@ class H2UserMapperTest extends H2TestSupport {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    /**
-     * 本类多用例断言的是"这批主键根本不存在，所以批量更新/删除一行也打不到"， 而 H2 库在整个上下文里是共享的、用例之间也不保证先后。所以进和出每个用例都把
-     * 自己用到的固定主键物理删掉，既不让前一个用例插入的行改掉自己的结论，也不把行留给别人。
-     */
-    @BeforeEach
-    void purgeFixedIdRows() {
-        deleteFixedIdRows();
+    @Override
+    protected List<String> tableSql() {
+        return List.of(H2User.tableSql(TABLE_NAME));
     }
 
-    @AfterEach
-    void tearDown() {
-        deleteFixedIdRows();
-        userMapper.delete(new QueryWrapper<H2User>().eq("name", NQQ));
-        userMapper.deleteById(1L);
-        userMapper.delete(new QueryWrapper<H2User>().likeRight("name", "mp"));
-        userMapper.delete(new QueryWrapper<H2User>().eq("name", "testDeleteLogic"));
-    }
-
-    private void deleteFixedIdRows() {
-        // 120000/120001 由 shouldInsertBatch 插入、shouldUpdateBatch 用来验证打不到行；
-        // 1000036/10000367 是 shouldRollbackBatchTransaction 回滚前后要查的主键。
-        jdbcTemplate.update("DELETE FROM h2user WHERE test_id IN (1, 120000, 120001, 1000036, 10000367)");
-        // 30000+ 是"更新不到"的区间，40000+/50000+/140000+ 是 saveOrUpdate 各用例的区间，
-        // 7120000+ 是"删不掉"的区间；每个区间都留足 1000 个位置。
-        for (long base : new long[]{30000L, 40000L, 50000L, 140000L, 7120000L}) {
-            jdbcTemplate.update("DELETE FROM h2user WHERE test_id BETWEEN ? AND ?", base, base + 999L);
-        }
+    @Override
+    protected String tableDataSql() {
+        return """
+                DELETE FROM %1$s;
+                INSERT INTO %1$s (test_id, name, age, test_type, version, deleted) VALUES
+                    (101, 'Tomcat', 3, 1, 1, 0), (102, 'Jerry', 2, 2, 2, 0),
+                    (103, 'Bob', 1, 3, 3, 0), (104, 'Joe', 1, 1, 4, 0),
+                    (105, 'Tony', 3, 1, 5, 0), (106, 'Lily', 2, 2, 1, 0);
+                """.formatted(TABLE_NAME);
     }
 
     @Test
@@ -404,24 +399,6 @@ class H2UserMapperTest extends H2TestSupport {
     }
 
     @Test
-    void shouldUpdateExistingInSaveOrUpdateBatch() {
-        var id = IdWorker.getId();
-        var h2UserList = List.of(new H2User(id, "testSaveOrUpdateBatch4"), new H2User(id, "testSaveOrUpdateBatch4-1"));
-        var mapperMethod = new MybatisBatch.Method<H2User>(H2UserMapper.class);
-        // 共享一个sqlSession,每次selectById都会刷新一下,第二条记录为update.
-        var batchResults = MybatisBatchUtils.saveOrUpdate(
-                sqlSessionFactory, h2UserList, mapperMethod.insert(),
-                ((sqlSession, h2User) -> sqlSession
-                        .selectList(mapperMethod.get("selectById").getStatementId(), h2User.getTestId()).isEmpty()),
-                mapperMethod.updateById());
-        var updateCounts = batchResults.get(0).getUpdateCounts();
-        for (int updateCount : updateCounts) {
-            assertThat(updateCount).isEqualTo(1);
-        }
-        assertThat(userMapper.selectById(id).getName()).isEqualTo("testSaveOrUpdateBatch4-1");
-    }
-
-    @Test
     void crudTest() {
         H2User h2User = new H2User();
         h2User.setName(NQQ);
@@ -523,11 +500,6 @@ class H2UserMapperTest extends H2TestSupport {
         assertThat(userMapper.selectById(h2User.getTestId()).getDesc()).isEqualTo("");
     }
 
-    @Test
-    void shouldCallStoredProcedure() {
-        assertThat(userMapper.testCall()).isEqualTo("1");
-    }
-
     /**
      * 逻辑删除：delete 走 UPDATE 打 deleted 标记，MP 的查询自动过滤，裸 SQL 仍能读到该行。
      */
@@ -609,32 +581,6 @@ class H2UserMapperTest extends H2TestSupport {
         userMapper.testPage1(new H2User(), noCount);
         assertThat(noCount.getRecords()).hasSize(3);
         assertThat(noCount.getTotal()).as("searchCount=false 不该发 count 语句").isZero();
-    }
-
-    @Test
-    void shouldCountLong() {
-        long physical = userMapper.selectCountLong();
-        long notDeleted = userMapper.selectCount(null);
-        assertThat(physical).isPositive();
-        H2User h2User = new H2User(IdWorker.getId(), "testCountLong").setAge(AgeEnum.ONE);
-        userMapper.insert(h2User);
-        // 自定义 @Select 返回包装类型 Long 也能正常映射
-        assertThat(userMapper.selectCountLong()).isEqualTo(physical + 1);
-        assertThat(userMapper.selectCount(null)).isEqualTo(notDeleted + 1);
-        userMapper.deleteById(h2User.getTestId());
-        // count(*) 数得到逻辑删除的行，MP 注入的 selectCount 数不到
-        assertThat(userMapper.selectCountLong()).isEqualTo(physical + 1);
-        assertThat(userMapper.selectCount(null)).isEqualTo(notDeleted);
-    }
-
-    @Test
-    void shouldUpdateByWrapper() {
-        var h2User = new H2User();
-        userMapper.insert(h2User);
-        var wrapper = Wrappers.<H2User>lambdaUpdate().set(H2User::getName, "testUpdateByWrapper")
-                .eq(H2User::getTestId, h2User.getTestId());
-        assertThat(userMapper.update(wrapper)).isEqualTo(1);
-        assertThat(userMapper.selectById(h2User.getTestId()).getName()).isEqualTo("testUpdateByWrapper");
     }
 
     @Test

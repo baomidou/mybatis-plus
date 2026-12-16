@@ -42,7 +42,6 @@ dependencies {
 
     testImplementation "${lib.h2}"
     testImplementation "${lib.sqlserver}"
-    testImplementation "${lib.postgresql}"
     testImplementation "${lib.oracle}"
     testImplementation "${lib.mysql}"
     testImplementation "${lib.'spring-context-support'}"
@@ -51,7 +50,6 @@ dependencies {
     testImplementation "${lib.cglib}"
     testImplementation "${lib.gaussdb}"
     testImplementation project(":mybatis-plus-jsqlparser-support:mybatis-plus-jsqlparser")
-//    testCompile ('org.apache.phoenix:phoenix-core:5.0.0-HBase-2.0')
 }
 
 // 引入 core 的共享测试源：pom 契约测试用的 GeneratedPom 夹具

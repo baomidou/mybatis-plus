@@ -9,6 +9,9 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Data;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.mapping.StatementType;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +56,11 @@ class BaseMapperTest extends DbTestSupport<BaseMapperTest.RecordMapper> {
                 .isEqualTo("(name IN ())");
     }
 
+    @Test
+    void shouldMapCallableStatementResult() {
+        doTest(mapper -> assertThat(mapper.callScalar()).isEqualTo("1"));
+    }
+
     @Override
     protected List<InnerInterceptor> interceptors() {
         return List.of(new PaginationInnerInterceptor());
@@ -71,6 +79,10 @@ class BaseMapperTest extends DbTestSupport<BaseMapperTest.RecordMapper> {
     }
 
     interface RecordMapper extends BaseMapper<MapperRecord> {
+
+        @Select("call 1")
+        @Options(statementType = StatementType.CALLABLE)
+        String callScalar();
     }
 
     @Data

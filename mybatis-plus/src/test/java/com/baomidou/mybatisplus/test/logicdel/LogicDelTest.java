@@ -30,6 +30,9 @@ public class LogicDelTest extends DbTestSupport<LogicDelTest.EntityMapper> {
     @Test
     void logicDel() {
         doTestAutoCommit(i -> {
+            assertThat(i.countPhysicalRows()).isEqualTo(2L);
+            assertThat(i.selectCount(null)).isEqualTo(2L);
+
             int delete = i.deleteById(1L);
             assertThat(delete).isEqualTo(1);
 
@@ -38,6 +41,9 @@ public class LogicDelTest extends DbTestSupport<LogicDelTest.EntityMapper> {
         });
 
         doTest(i -> {
+            assertThat(i.countPhysicalRows()).isEqualTo(2L);
+            assertThat(i.selectCount(null)).isZero();
+
             Entity entity = i.byId(1L);
             assertThat(entity).isNotNull();
             assertThat(entity.getDeleted()).isTrue();
@@ -83,6 +89,18 @@ public class LogicDelTest extends DbTestSupport<LogicDelTest.EntityMapper> {
 
     }
 
+    @Test
+    void shouldUpdateOnlyVisibleRowsWithWrapper() {
+        doTestAutoCommit(mapper -> {
+            assertThat(mapper.deleteById(2L)).isEqualTo(1);
+            var wrapper = Wrappers.<Entity>lambdaUpdate().set(Entity::getName, "updated")
+                    .in(Entity::getId, List.of(1L, 2L));
+            assertThat(mapper.update(wrapper)).isEqualTo(1);
+            assertThat(mapper.selectById(1L).getName()).isEqualTo("updated");
+            assertThat(mapper.byId(2L).getName()).isEqualTo("2");
+        });
+    }
+
     @Override
     protected String tableDataSql() {
         return """
@@ -123,6 +141,9 @@ public class LogicDelTest extends DbTestSupport<LogicDelTest.EntityMapper> {
     }
 
     public interface EntityMapper extends BaseMapper<Entity> {
+
+        @Select("select count(*) from entity")
+        Long countPhysicalRows();
 
         @Select("select * from entity where id = #{id}")
         Entity byId(Long id);

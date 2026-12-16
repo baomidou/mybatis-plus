@@ -17,6 +17,9 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.test.SpringDbTestSupport;
+import com.baomidou.mybatisplus.test.h2.config.H2SpringConfig;
+import com.baomidou.mybatisplus.test.h2.config.MybatisPlusConfig;
 import com.baomidou.mybatisplus.test.h2.entity.H2User;
 import com.baomidou.mybatisplus.test.h2.enums.AgeEnum;
 import com.baomidou.mybatisplus.test.h2.mapper.H2StudentMapper;
@@ -35,14 +38,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.core.ConnectionCallback;
-import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
-import org.springframework.test.context.ContextConfiguration;
-import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -62,10 +62,15 @@ import static org.assertj.core.api.Assertions.fail;
  * @author Caratacus
  * @since 2017/4/1
  */
-@ExtendWith(SpringExtension.class)
-@ContextConfiguration(locations = {"classpath:h2/spring-test-h2.xml"})
+@SpringJUnitConfig(H2SpringConfig.class)
+@TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserTest.TABLE_PREFIX)
+@DirtiesContext
 @Tag("integration")
-class H2UserTest extends H2TestSupport {
+class H2UserTest extends SpringDbTestSupport {
+
+    static final String TABLE_PREFIX = "zz_service_";
+
+    private static final String TABLE_NAME = TABLE_PREFIX + H2User.TABLE_NAME;
 
     @Autowired
     protected IH2UserService userService;
@@ -81,17 +86,15 @@ class H2UserTest extends H2TestSupport {
     private String testUuid;
 
     /**
-     * h2user 是全套件共用的内存表，别的类也会往里塞数据。用例进门前重放一次种子脚本，出门时也重放一次： 脚本第一条就是 delete，顺带把用例改过的列一并复位， 留给下一个类的是一张和脚本一模一样的标准种子表。
+     * 每个用例开始前由 tableDataSql 恢复种子数据。
      */
     @BeforeEach
     void setUp() {
-        restoreSeed();
         testUuid = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
 
     @AfterEach
     void tearDown() {
-        restoreSeed();
         // 批量更新上限是拦截器上的粘性开关（只有 open 没有 close），用例把它调小过就要复位，
         // 不然后面用例里的全表更新会被判定超限。
         DataChangeRecorderInnerInterceptor recorder = dataChangeRecorder();
@@ -100,12 +103,25 @@ class H2UserTest extends H2TestSupport {
         }
     }
 
-    private void restoreSeed() {
-        ConnectionCallback<Void> restore = connection -> {
-            new ResourceDatabasePopulator(new ClassPathResource("h2/user.insert.sql")).populate(connection);
-            return null;
-        };
-        jdbcTemplate.execute(restore);
+    @Override
+    protected List<String> tableSql() {
+        return List.of(H2User.tableSql(TABLE_NAME));
+    }
+
+    @Override
+    protected String tableDataSql() {
+        return """
+                DELETE FROM %1$s;
+                INSERT INTO %1$s (test_id, name, test_date, age, price, test_type, version, deleted) VALUES
+                    (101, 'Tomcat', '2017-01-01 01:01:01', 3, 9.99, 1, 1, 0),
+                    (102, 'Jerry', '2017-03-01 01:01:01', 2, 19.99, 2, 2, 0),
+                    (103, 'Bob', '2017-04-01 01:01:01', 1, 99.99, 3, 3, 0),
+                    (104, 'Joe', '2017-02-01 01:01:01', 1, 1.99, 1, 4, 0),
+                    (105, 'Tony', '2017-02-01 01:01:01', 3, 1.99, 1, 5, 0),
+                    (1010, '1010', '2017-02-01 01:01:01', 3, 1.99, 1, 5, 0),
+                    (1011, '1011', '2017-02-01 01:01:01', 3, 1.99, 1, 5, 0),
+                    (1012, '1012', '2017-02-01 01:01:01', 3, 1.99, 1, 5, 0);
+                """.formatted(TABLE_NAME);
     }
 
     private DataChangeRecorderInnerInterceptor dataChangeRecorder() {
@@ -498,7 +514,7 @@ class H2UserTest extends H2TestSupport {
 
     @Test
     void shouldPreventSqlInjectionByCustomSqlSegment() {
-        // Preparing: select * from h2user WHERE (name LIKE ?)
+        // Preparing: select * from zz_service_h2user WHERE (name LIKE ?)
         // Parameters: %y%%(String)
         List<H2User> h2Users = userService.testCustomSqlSegment(new QueryWrapper<H2User>().like("name", "y%"));
         assertThat(h2Users.size()).isEqualTo(2);
@@ -506,7 +522,7 @@ class H2UserTest extends H2TestSupport {
 
     @Test
     void shouldSetWrapperAliasByParam() {
-        // Preparing: select * from h2user WHERE (name LIKE ?)
+        // Preparing: select * from zz_service_h2user WHERE (name LIKE ?)
         // Parameters: %y%%(String)
         List<H2User> h2Users = userService.testWrapperSetAliasByParam(new QueryWrapper<H2User>().like("name", "y%"));
         assertThat(h2Users.size()).isEqualTo(2);
@@ -514,7 +530,7 @@ class H2UserTest extends H2TestSupport {
 
     @Test
     void shouldQueryWithMultiWrapper() {
-        // Preparing: select * from h2user a inner join h2user b on a.name=b.name WHERE (a.name LIKE ?) and (b.name = ?)
+        // Preparing: select * from zz_service_h2user a inner join zz_service_h2user b on a.name=b.name WHERE (a.name LIKE ?) and (b.name = ?)
         // Parameters: %y%%(String), Jerry(String)
         QueryWrapper<H2User> leftTable = new QueryWrapper<H2User>() {
 
@@ -769,7 +785,8 @@ class H2UserTest extends H2TestSupport {
 
     /* 绕过逻辑删除过滤读原始列，才看得到 deleted 和 last_updated_dt 的真实落库值 */
     private Object columnOf(Long id, String column) {
-        return jdbcTemplate.queryForObject("select " + column + " from h2user where test_id = " + id, Object.class);
+        return jdbcTemplate
+                .queryForObject("select " + column + " from " + TABLE_NAME + " where test_id = ?", Object.class, id);
     }
 
     @Test

@@ -19,12 +19,14 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.apache.ibatis.type.EnumOrdinalTypeHandler;
 import org.apache.ibatis.type.JdbcType;
 import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
+import java.util.Properties;
 import javax.sql.DataSource;
 
 /**
@@ -36,6 +38,8 @@ import javax.sql.DataSource;
 @Configuration
 @MapperScan("com.baomidou.mybatisplus.test.h2.mapper")
 public class MybatisPlusConfig {
+
+    public static final String TABLE_PREFIX_PROPERTY = "mybatis-plus.test.h2.table-prefix";
 
     @Bean("mybatisSqlSession")
     public SqlSessionFactory sqlSessionFactory(DataSource dataSource, GlobalConfig globalConfig) throws Exception {
@@ -50,6 +54,9 @@ public class MybatisPlusConfig {
         configuration.setMapUnderscoreToCamelCase(true);
         configuration.setDefaultExecutorType(ExecutorType.REUSE);
         configuration.setDefaultEnumTypeHandler(EnumOrdinalTypeHandler.class); //默认枚举处理
+        Properties variables = new Properties();
+        variables.setProperty("tablePrefix", globalConfig.getDbConfig().getTablePrefix());
+        configuration.setVariables(variables);
         sqlSessionFactory.setConfiguration(configuration);
 
         MybatisPlusInterceptor mybatisPlusInterceptor = new MybatisPlusInterceptor();
@@ -81,10 +88,11 @@ public class MybatisPlusConfig {
     }
 
     @Bean
-    public GlobalConfig globalConfiguration() {
+    public GlobalConfig globalConfiguration(@Value("${" + TABLE_PREFIX_PROPERTY + "}") String tablePrefix) {
         GlobalConfig conf = new GlobalConfig();
-        conf.setEnableSqlRunner(true)
-                .setDbConfig(new GlobalConfig.DbConfig().setLogicDeleteValue("1").setLogicNotDeleteValue("0"));
+        conf.setEnableSqlRunner(true).setDbConfig(
+                new GlobalConfig.DbConfig().setTablePrefix(tablePrefix).setLogicDeleteValue("1")
+                        .setLogicNotDeleteValue("0"));
         return conf;
     }
 
