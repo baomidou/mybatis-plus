@@ -17,11 +17,10 @@ package com.baomidou.mybatisplus.extension.plugins.inner;
 
 import com.baomidou.mybatisplus.annotation.IEnum;
 import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
-import com.baomidou.mybatisplus.core.handlers.MybatisEnumTypeHandler;
 import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
-import com.baomidou.mybatisplus.core.toolkit.Constants;
+import com.baomidou.mybatisplus.core.toolkit.EnumUtils;
 import com.baomidou.mybatisplus.core.toolkit.PluginUtils;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.parser.JsqlParserAdapter;
@@ -49,7 +48,6 @@ import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.mapping.SqlCommandType;
-import org.apache.ibatis.reflection.SystemMetaObject;
 import org.apache.ibatis.scripting.defaults.DefaultParameterHandler;
 import org.apache.ibatis.session.Configuration;
 import org.slf4j.Logger;
@@ -146,7 +144,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             try {
                 Statement statement = JsqlParserGlobal.parse(mpBs.sql());
                 if (statement instanceof Insert) {
-                    operationResult = processInsert((Insert) statement, boundSql);
+                    operationResult = processInsert((Insert) statement, ms, boundSql);
                 } else if (statement instanceof Update) {
                     operationResult = processUpdate((Update) statement, ms, boundSql, connection);
                 } else if (statement instanceof Delete) {
@@ -180,9 +178,9 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     /**
-     * 记录 SQL 准备写入的值。多行 VALUES 按 SQL 中的行顺序分别生成记录。
+     * 使用当前映射语句的配置解析写入值。多行 VALUES 按 SQL 中的行顺序分别生成记录。
      */
-    public OperationResult processInsert(Insert insertStmt, BoundSql boundSql) {
+    public OperationResult processInsert(Insert insertStmt, MappedStatement mappedStatement, BoundSql boundSql) {
         String operation = SqlCommandType.INSERT.name().toLowerCase(Locale.ROOT);
         Table table = insertStmt.getTable();
         String tableName = SqlParserUtils.removeWrapperSymbol(table.getName());
@@ -193,8 +191,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         OperationResult result = new OperationResult();
         result.setOperation(operation);
         result.setTableName(tableName);
-        // 首行继续经过原有的 protected 扩展点。
-        Map<String, Object> firstRow = getUpdatedColumnDatas(tableName, boundSql, insertStmt);
+        Map<String, Object> firstRow = getUpdatedColumnDatas(tableName, mappedStatement, boundSql, insertStmt);
         if (firstRow.isEmpty()) {
             return result;
         }
@@ -203,7 +200,8 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         ExpressionList<?> values = getInsertValues(insertStmt);
         if (values != null && !(values instanceof ParenthesedExpressionList)) {
             for (int row = 1; row < values.size(); row++) {
-                Map<String, Object> columnValues = getInsertRowValues(insertStmt.getColumns(), values, row, boundSql);
+                Map<String, Object> columnValues = getInsertRowValues(
+                        insertStmt.getColumns(), values, row, mappedStatement, boundSql);
                 if (columnValues.isEmpty()) {
                     return result;
                 }
@@ -261,7 +259,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         }
         Map<String, Object> updatedColumnDatas = unsupportedAudit
                 ? Collections.emptyMap()
-                : getUpdatedColumnDatas(tableName, boundSql, updateStmt);
+                : getUpdatedColumnDatas(tableName, mappedStatement, boundSql, updateStmt);
         OriginalDataObj originalData = buildOriginalObjectData(
                 tableName, updatedColumnDatas, selectBody, buildColumns2SelectItems.getPk(), mappedStatement,
                 boundSql4Select, connection);
@@ -333,20 +331,23 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     /**
-     * 按 SQL 中的目标列和赋值表达式取审计值。INSERT VALUES 返回首行，供现有扩展点处理。
+     * 按 SQL 中的目标列和赋值表达式取审计值。INSERT VALUES 返回首行。
+     *
+     * @param mappedStatement 当前 INSERT 或 UPDATE 的映射语句，用于解析绑定参数
      */
-    protected Map<String, Object> getUpdatedColumnDatas(String tableName, BoundSql boundSql, Statement statement) {
+    protected Map<String, Object> getUpdatedColumnDatas(String tableName, MappedStatement mappedStatement,
+            BoundSql boundSql, Statement statement) {
         if (statement instanceof Update) {
-            return getSetValues(((Update) statement).getUpdateSets(), boundSql);
+            return getSetValues(((Update) statement).getUpdateSets(), mappedStatement, boundSql);
         }
         if (statement instanceof Insert) {
             Insert insert = (Insert) statement;
             if (CollectionUtils.isNotEmpty(insert.getSetUpdateSets())) {
-                return getSetValues(insert.getSetUpdateSets(), boundSql);
+                return getSetValues(insert.getSetUpdateSets(), mappedStatement, boundSql);
             }
             ExpressionList<?> values = getInsertValues(insert);
             if (values != null) {
-                return getInsertRowValues(insert.getColumns(), values, 0, boundSql);
+                return getInsertRowValues(insert.getColumns(), values, 0, mappedStatement, boundSql);
             }
         }
         return Collections.emptyMap();
@@ -366,7 +367,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
      * 将 VALUES 的一行与目标列配对。4.9 会把单列行表示为 Parenthesis。
      */
     private Map<String, Object> getInsertRowValues(List<Column> columns, ExpressionList<?> values, int row,
-            BoundSql boundSql) {
+            MappedStatement mappedStatement, BoundSql boundSql) {
         if (values.isEmpty()) {
             return Collections.emptyMap();
         }
@@ -385,7 +386,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         }
         Map<String, Object> columnValues = new HashMap<>();
         if (columns.size() == rowValues.size()) {
-            collectColumnValues(columns, rowValues, boundSql, columnValues);
+            collectColumnValues(columns, rowValues, mappedStatement, boundSql, columnValues);
         }
         return columnValues;
     }
@@ -393,10 +394,10 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     /**
      * 逐项读取 UPDATE SET 或 INSERT SET 中的赋值。
      */
-    private Map<String, Object> getSetValues(List<UpdateSet> sets, BoundSql boundSql) {
+    private Map<String, Object> getSetValues(List<UpdateSet> sets, MappedStatement mappedStatement, BoundSql boundSql) {
         Map<String, Object> columnValues = new HashMap<>();
         for (UpdateSet set : sets) {
-            collectColumnValues(set.getColumns(), set.getValues(), boundSql, columnValues);
+            collectColumnValues(set.getColumns(), set.getValues(), mappedStatement, boundSql, columnValues);
         }
         return columnValues;
     }
@@ -404,21 +405,21 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     /**
      * 按位置匹配目标列与赋值。直接赋值保留参数类型，其他表达式转换为审计文本。
      */
-    private void collectColumnValues(List<Column> columns, List<? extends Expression> values, BoundSql boundSql,
-            Map<String, Object> columnValues) {
+    private void collectColumnValues(List<Column> columns, List<? extends Expression> values,
+            MappedStatement mappedStatement, BoundSql boundSql, Map<String, Object> columnValues) {
         List<ParameterMapping> mappings = boundSql.getParameterMappings();
         for (int i = 0; i < values.size(); i++) {
             String columnName = identifierKey(columns.get(i).getColumnName());
             Expression expression = values.get(i);
             if (!(expression instanceof JdbcParameter)) {
-                columnValues.put(columnName, renderAssignmentExpression(expression, boundSql, mappings));
+                columnValues.put(columnName, renderAssignmentExpression(expression, mappedStatement, boundSql));
                 continue;
             }
             JdbcParameter parameter = (JdbcParameter) expression;
             if (hasParameterMapping(parameter, mappings)) {
                 // 普通 JDBC 占位符在完整 SQL 中从 1 编号，MyBatis 的参数列表从 0 开始。
                 ParameterMapping mapping = mappings.get(parameter.getIndex() - 1);
-                columnValues.put(columnName, getAssignmentParameterValue(boundSql, mapping));
+                columnValues.put(columnName, getAssignmentParameterValue(mappedStatement, boundSql, mapping));
             }
         }
     }
@@ -426,8 +427,9 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     /**
      * 将复合表达式的已绑定参数渲染为审计文本。表达式的求值由数据库执行。
      */
-    private String renderAssignmentExpression(Expression expression, BoundSql boundSql,
-            List<ParameterMapping> mappings) {
+    private String renderAssignmentExpression(Expression expression, MappedStatement mappedStatement,
+            BoundSql boundSql) {
+        List<ParameterMapping> mappings = boundSql.getParameterMappings();
         String sql = expression.toString();
         if (mappings.isEmpty() || sql.indexOf('?') < 0) {
             return sql;
@@ -438,7 +440,8 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
                 // 无法确定参数位置时保留占位符，避免将未知值显示为 null。
                 return parameter.toString();
             }
-            return String.valueOf(readBoundParameter(boundSql, mappings.get(parameter.getIndex() - 1)));
+            ParameterMapping mapping = mappings.get(parameter.getIndex() - 1);
+            return String.valueOf(getAssignmentParameterValue(mappedStatement, boundSql, mapping));
         });
     }
 
@@ -451,24 +454,22 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
     }
 
     /**
-     * 读取赋值表达式中的直接占位符，并兼容实体参数和 Wrapper 参数原有的枚举处理。
+     * 直接赋值和复合表达式均按 MP 枚举的持久化值或 MyBatis 默认的枚举名称记录。
      */
-    private Object getAssignmentParameterValue(BoundSql boundSql, ParameterMapping mapping) {
-        Object value = readBoundParameter(boundSql, mapping);
-        // Wrapper 别名可以自定义，使用生成参数的固定部分识别来源。
-        boolean wrapperParameter = mapping.getProperty()
-                .contains(Constants.WRAPPER_PARAM_MIDDLE + Constants.WRAPPER_PARAM);
-        if (value instanceof IEnum) {
-            Object enumValue = ((IEnum<?>) value).getValue();
-            return wrapperParameter ? String.valueOf(enumValue) : enumValue;
+    private Object getAssignmentParameterValue(MappedStatement mappedStatement, BoundSql boundSql,
+            ParameterMapping mapping) {
+        Object value = readBoundParameter(mappedStatement, boundSql, mapping);
+        if (value instanceof Enum<?>) {
+            Enum<?> item = (Enum<?>) value;
+            return EnumUtils.isMpEnums(item.getDeclaringClass()) ? EnumUtils.getValue(item) : item.name();
         }
-        return value instanceof Enum && !wrapperParameter ? getEnumValue((Enum<?>) value) : value;
+        return value instanceof IEnum<?> ? ((IEnum<?>) value).getValue() : value;
     }
 
     /**
      * 读取 MyBatis 的原始入参，优先取动态 SQL 的附加参数，再处理标量或嵌套属性。
      */
-    private Object readBoundParameter(BoundSql boundSql, ParameterMapping mapping) {
+    private Object readBoundParameter(MappedStatement mappedStatement, BoundSql boundSql, ParameterMapping mapping) {
         String property = mapping.getProperty();
         Object parameterObject = boundSql.getParameterObject();
         if (boundSql.hasAdditionalParameter(property)) {
@@ -477,8 +478,7 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         if (parameterObject == null || parameterObject instanceof UUID) {
             return parameterObject;
         }
-        // INSERT 的扩展点没有 MappedStatement，从参数映射取得对应的 MyBatis 配置。
-        Configuration configuration = (Configuration) PluginUtils.getMetaObject(mapping).getValue("configuration");
+        Configuration configuration = mappedStatement.getConfiguration();
         if (configuration.getTypeHandlerRegistry().hasTypeHandler(parameterObject.getClass())) {
             return parameterObject;
         }
@@ -514,15 +514,6 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             }
         }
         return updateDataList;
-    }
-
-    private Object getEnumValue(Enum enumVal) {
-        Optional<String> enumValueFieldName = MybatisEnumTypeHandler.findEnumValueFieldName(enumVal.getClass());
-        if (enumValueFieldName.isPresent()) {
-            return SystemMetaObject.forObject(enumVal).getValue(enumValueFieldName.get());
-        }
-        return enumVal;
-
     }
 
     private String buildOriginalData(String tableName, MappedStatement mappedStatement, BoundSql boundSql,

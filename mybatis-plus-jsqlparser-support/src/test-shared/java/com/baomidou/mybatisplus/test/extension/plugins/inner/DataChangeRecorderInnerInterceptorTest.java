@@ -1,5 +1,6 @@
 package com.baomidou.mybatisplus.test.extension.plugins.inner;
 
+import com.baomidou.mybatisplus.annotation.EnumValue;
 import com.baomidou.mybatisplus.annotation.IEnum;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
@@ -193,6 +194,27 @@ class DataChangeRecorderInnerInterceptorTest {
     }
 
     @Test
+    void skipsUnchangedWrapperEnumValues() throws SQLException {
+        mockQuery(List.of("STATUS", "GRADE", "PHASE"), new Object[]{7, 3, "READY"});
+        var wrapper = new UpdateWrapper<>().set("status", AuditStatus.UPDATED).set("grade", Grade.HIGH)
+                .set("phase", Phase.READY);
+        execute(UPDATE, "UPDATE audit_item SET " + wrapper.getSqlSet(), Map.of("ew", wrapper));
+
+        assertThat(queries).containsExactly(tuple("SELECT status, grade, phase FROM audit_item", List.of()));
+        assertThat(results).extracting(OperationResult::getChangedData).containsExactly("[]");
+    }
+
+    @Test
+    void rendersEnumValuesInAssignmentExpressions() {
+        execute(
+                INSERT, "INSERT INTO audit_item (note) VALUES (CONCAT(#{status}, #{grade}, #{phase}))",
+                Map.of("status", AuditStatus.UPDATED, "grade", Grade.HIGH, "phase", Phase.READY));
+
+        assertThat(results).extracting(OperationResult::getChangedData)
+                .containsExactly("[{\"NOTE\":\"null->CONCAT(7, 3, READY)\"}]");
+    }
+
+    @Test
     void bindsOnlyQueryParametersAndPreservesLiteralQuestionMarks() throws SQLException {
         mockQuery(List.of("NOTE"), new Object[]{"old"});
         execute(
@@ -252,6 +274,28 @@ class DataChangeRecorderInnerInterceptorTest {
 
         assertThat(queries).containsExactly(tuple("SELECT * FROM `audit_item` WHERE id >= ?", List.of(42L)));
         assertThat(results).isEmpty();
+    }
+
+    private enum Grade {
+
+        HIGH(3);
+
+        @EnumValue
+        private final int code;
+
+        Grade(int code) {
+            this.code = code;
+        }
+    }
+
+    private enum Phase {
+
+        READY;
+
+        @Override
+        public String toString() {
+            return "ready";
+        }
     }
 
     private enum AuditStatus implements IEnum<Integer> {
