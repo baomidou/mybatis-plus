@@ -33,7 +33,11 @@ class LambdaQueryWrapperTest extends WrapperTestSupport {
     }
 
     @Test
-    void shouldBuildLambdaOrderBySqlSegment() {
+    void shouldBuildLambdaGroupByAndOrderBySqlSegments() {
+        assertThat(Wrappers.<Table>lambdaQuery().groupBy(Table::getId).getSqlSegment()).isEqualTo(" GROUP BY `id`");
+        assertThat(Wrappers.<Table>lambdaQuery().orderByAsc(Table::getId).getSqlSegment())
+                .isEqualTo(" ORDER BY `id` ASC");
+
         LambdaQueryWrapper<?> lqw = Wrappers.<Table>lambdaQuery().orderByDesc(Table::getId);
         assertThat(lqw.getSqlSegment()).isEqualTo(" ORDER BY `id` DESC");
         lqw.clear();

@@ -3,18 +3,16 @@ package com.baomidou.mybatisplus.test.optimisticlocker;
 import com.baomidou.mybatisplus.annotation.Version;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Data;
 import lombok.experimental.Accessors;
-import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,10 +71,8 @@ public class OptimisticLockerTest extends DbTestSupport<OptimisticLockerTest.Ent
     }
 
     @Override
-    protected List<Interceptor> interceptors() {
-        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
-        return Collections.singletonList(interceptor);
+    protected List<InnerInterceptor> interceptors() {
+        return List.of(new OptimisticLockerInnerInterceptor());
     }
 
     @Override

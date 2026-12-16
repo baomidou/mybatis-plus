@@ -8,10 +8,11 @@ import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.core.toolkit.ExceptionUtils;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import org.apache.ibatis.io.Resources;
 import org.apache.ibatis.logging.slf4j.Slf4jImpl;
 import org.apache.ibatis.mapping.Environment;
-import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.SqlSession;
@@ -50,7 +51,7 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
         String tableDataSql = tableDataSql();
         String mapperXml = mapperXml();
         GlobalConfig globalConfig = globalConfig();
-        List<Interceptor> interceptors = interceptors();
+        List<InnerInterceptor> interceptors = interceptors();
         Consumer<Configuration> consumer = consumer();
         mapper = (Class<T>) getRawType();
 
@@ -86,8 +87,10 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
         configuration.addMapper(mapper);
         otherMapper().forEach(configuration::addMapper);
 
-        if (CollectionUtils.isNotEmpty(interceptors)) {
-            interceptors.forEach(configuration::addInterceptor);
+        if (!interceptors.isEmpty()) {
+            MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+            interceptors.forEach(interceptor::addInnerInterceptor);
+            configuration.addInterceptor(interceptor);
         }
         sqlSessionFactory = builder.build(configuration);
     }
@@ -159,8 +162,8 @@ public abstract class DbTestSupport<T> extends TypeReference<T> {
         return new ManagedTransactionFactory();
     }
 
-    protected List<Interceptor> interceptors() {
-        return null;
+    protected List<InnerInterceptor> interceptors() {
+        return List.of();
     }
 
     protected GlobalConfig globalConfig() {

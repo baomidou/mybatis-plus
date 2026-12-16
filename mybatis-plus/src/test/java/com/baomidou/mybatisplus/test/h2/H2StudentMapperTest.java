@@ -102,17 +102,6 @@ class H2StudentMapperTest extends H2TestSupport {
         assertThat(result.getSize()).isEqualTo(10L);
     }
 
-    /**
-     * group 或者 order 测试
-     */
-    @Test
-    void groupByOrderBy() {
-        LambdaQueryWrapper<H2Student> wrapper = Wrappers.<H2Student>lambdaQuery().groupBy(H2Student::getAge);
-        LambdaQueryWrapper<H2Student> wrapper2 = Wrappers.<H2Student>lambdaQuery().orderByAsc(H2Student::getAge);
-        assertThat(wrapper.getSqlSegment()).isEqualTo(" GROUP BY age");
-        assertThat(wrapper2.getSqlSegment()).isEqualTo(" ORDER BY age ASC");
-    }
-
     @Test
     void shouldDeleteByIdWithEntity() {
         H2Student h2Student = new H2Student(111L, "测试根据实体删除", 12);

@@ -1,13 +1,12 @@
 package com.baomidou.mybatisplus.test.tenant;
 
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Getter;
 import lombok.Setter;
 import net.sf.jsqlparser.expression.LongValue;
 import org.apache.ibatis.annotations.*;
-import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -101,11 +100,9 @@ public class TenantManyTest extends DbTestSupport<TenantManyTest.OrderMapper> {
     // ─── Test infrastructure ───────────────────────────────────────────────────
 
     @Override
-    protected List<Interceptor> interceptors() {
-        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+    protected List<InnerInterceptor> interceptors() {
         // Tenant 1 is the active tenant for all queries
-        interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(() -> new LongValue(1)));
-        return Collections.singletonList(interceptor);
+        return List.of(new TenantLineInnerInterceptor(() -> new LongValue(1)));
     }
 
     @Override

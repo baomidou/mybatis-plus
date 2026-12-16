@@ -3,7 +3,7 @@ package com.baomidou.mybatisplus.test.cache;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.metadata.OrderItem;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.test.DbTestSupport;
@@ -13,14 +13,12 @@ import org.apache.ibatis.annotations.ResultType;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.cache.Cache;
 import org.apache.ibatis.executor.result.DefaultResultHandler;
-import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.ResultHandler;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.io.Serializable;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -108,10 +106,8 @@ class PageCacheTest extends DbTestSupport<PageCacheTest.PageCacheMapper> {
     }
 
     @Override
-    protected List<Interceptor> interceptors() {
-        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new PaginationInnerInterceptor());
-        return Collections.singletonList(interceptor);
+    protected List<InnerInterceptor> interceptors() {
+        return List.of(new PaginationInnerInterceptor());
     }
 
     @Override

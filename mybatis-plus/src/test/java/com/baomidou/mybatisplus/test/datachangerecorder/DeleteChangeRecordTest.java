@@ -2,9 +2,9 @@ package com.baomidou.mybatisplus.test.datachangerecorder;
 
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.DataChangeRecorderInnerInterceptor.OperationResult;
+import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,7 +12,6 @@ import lombok.Data;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
-import org.apache.ibatis.plugin.Interceptor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -166,17 +165,14 @@ class DeleteChangeRecordTest extends DbTestSupport<DeleteChangeRecordTest.Delive
     }
 
     @Override
-    protected List<Interceptor> interceptors() {
-        var interceptor = new MybatisPlusInterceptor();
-        var recorder = new DataChangeRecorderInnerInterceptor() {
+    protected List<InnerInterceptor> interceptors() {
+        return List.of(new DataChangeRecorderInnerInterceptor() {
 
             @Override
             protected void dealOperationResult(OperationResult result) {
                 results.add(result);
             }
-        };
-        interceptor.addInnerInterceptor(recorder);
-        return List.of(interceptor);
+        });
     }
 
     interface DeliveryMapper extends BaseMapper<DeliveryNote> {

@@ -29,9 +29,11 @@ public class OrderByMapperTest extends DbTestSupport<OrderByMapperTest.OrderByMa
     @Test
     void shouldApplyOrderByAnnotation() {
         doTest(mapper -> {
-            mapper.selectList(Wrappers.emptyWrapper());
+            assertThat(mapper.selectList(Wrappers.emptyWrapper())).extracting(OrderByEntity::getId)
+                    .containsExactly(3L, 2L, 1L);
 
-            mapper.selectList(Wrappers.<OrderByEntity>lambdaQuery().select(OrderByEntity::getName));
+            assertThat(mapper.selectList(Wrappers.<OrderByEntity>lambdaQuery().select(OrderByEntity::getName)))
+                    .extracting(OrderByEntity::getName).containsExactly("demo3", "demo2", "demo1");
         });
         TableInfo tableInfo = TableInfoHelper.getTableInfo(OrderByEntity.class);
         for (OrderFieldInfo orderByField : tableInfo.getOrderByFields()) {
@@ -52,9 +54,9 @@ public class OrderByMapperTest extends DbTestSupport<OrderByMapperTest.OrderByMa
     protected String tableDataSql() {
         return """
                 insert into t_order_test(oid,name,nl,tel) values
-                    (1,'demo1',12, '13311111111'),
-                    (2,'demo2',13, '13322222222'),
-                    (3,'demo3',14, '13333333333');
+                    (1,'demo1',13, '13311111111'),
+                    (2,'demo2',12, '13322222222'),
+                    (3,'demo3',12, '13333333333');
                 """;
     }
 

@@ -2,7 +2,6 @@ package com.baomidou.mybatisplus.test.puginsome;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
 import com.baomidou.mybatisplus.test.DbTestSupport;
 import lombok.Data;
@@ -10,7 +9,6 @@ import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.executor.statement.StatementHandler;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.MappedStatement;
-import org.apache.ibatis.plugin.Interceptor;
 import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
 import org.junit.jupiter.api.Tag;
@@ -55,9 +53,8 @@ public class PluginSomeTest extends DbTestSupport<PluginSomeTest.AMapper> {
     }
 
     @Override
-    protected List<Interceptor> interceptors() {
-        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new InnerInterceptor() {
+    protected List<InnerInterceptor> interceptors() {
+        return List.of(new InnerInterceptor() {
 
             @Override
             public boolean willDoQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
@@ -93,7 +90,6 @@ public class PluginSomeTest extends DbTestSupport<PluginSomeTest.AMapper> {
                 calls.computeIfAbsent("beforeGetBoundSql", k -> new AtomicInteger()).incrementAndGet();
             }
         });
-        return Collections.singletonList(interceptor);
     }
 
     @Override
