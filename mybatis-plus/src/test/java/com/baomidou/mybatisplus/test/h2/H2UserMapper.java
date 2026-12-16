@@ -1,0 +1,68 @@
+package com.baomidou.mybatisplus.test.h2;
+
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Constants;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 这里继承自定义父类 SuperMapper
+ *
+ * @author Caratacus
+ * @since 2017/4/1
+ */
+@Mapper
+public interface H2UserMapper extends SuperMapper<H2User> {
+
+    @Insert("insert into ${tablePrefix}h2user(name,version) values(#{name},#{version})")
+    int myInsertWithNameVersion(@Param("name") String name, @Param("version") int version);
+
+    @Update("update ${tablePrefix}h2user set version=version+1, name=#{name} where test_id=#{id} and test_type=1")
+    int myUpdateWithNameId(@Param("id") Long id, @Param("name") String name);
+
+    @Insert("insert into ${tablePrefix}h2user(name,version) values( #{user1.name}, #{user1.version})")
+    int myInsertWithParam(@Param("user1") H2User user1);
+
+    @Insert("insert into ${tablePrefix}h2user(name,version) values( #{name}, #{version})")
+    int myInsertWithoutParam(H2User user1);
+
+    @Select(" select test_id as testId, power(#{ageFrom},2), 'abc?zhazha', CAST(#{nameParam} AS VARCHAR) as name "
+            + " from ${tablePrefix}h2user " + " where age>#{ageFrom} and age<#{ageTo} ")
+    List<H2User> selectUserWithParamInSelectStatememt(Map<String, Object> param);
+
+    @Select("select * from ${tablePrefix}h2user ${ew.customSqlSegment}")
+    List<H2User> selectTestCustomSqlSegment(@Param(Constants.WRAPPER) Wrapper wrapper);
+
+    @Select("select * from ${tablePrefix}h2user ${ewAlias.customSqlSegment}")
+    List<H2User> testWrapperSetAliasByParam(@Param("ewAlias") Wrapper wrapper);
+
+    @Select("select * from ${tablePrefix}h2user a inner join ${tablePrefix}h2user b on a.name=b.name ${asd.customSqlSegment} and ${haha.sqlSegment}")
+    List<H2User> testMultiWrapperQuery(@Param("haha") Wrapper haha, @Param("asd") Wrapper wrapper2);
+
+    @Update("update ${tablePrefix}h2user set ${uw.sqlSet} ${uw.customSqlSegment}")
+    int testUpdateWrapperSetAliasByParam(@Param("uw") Wrapper wrapper);
+
+    @Select("select count(1) from (" + "select test_id as id, CAST(#{nameParam} AS VARCHAR) as name"
+            + " from ${tablePrefix}h2user " + " where age>#{ageFrom} and age<#{ageTo} " + ") a")
+    int selectCountWithParamInSelectItems(Map<String, Object> param);
+
+    @Select("select age,name,count(age) from ${tablePrefix}h2user group by age,name order by age")
+    List<Map<?, ?>> mySelectMaps(IPage<H2User> page);
+
+    @Select("select * from ${tablePrefix}h2user")
+    IPage<H2User> testPage1(@Param(value = "user") H2User h2User, @Param(value = "page") Page page);
+
+    @Select("select * from ${tablePrefix}h2user")
+    IPage<H2User> testPage2(@Param(value = "user") Page page, @Param(value = "page") H2User h2User);
+
+    @Select("select * from ${tablePrefix}h2user where test_id = #{id}")
+    H2User getById(@Param("id") Long id);
+}

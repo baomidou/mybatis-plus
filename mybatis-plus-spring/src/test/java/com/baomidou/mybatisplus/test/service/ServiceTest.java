@@ -3,8 +3,8 @@ package com.baomidou.mybatisplus.test.service;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.override.MybatisMapperProxyFactory;
 import com.baomidou.mybatisplus.core.toolkit.ReflectionKit;
-import com.baomidou.mybatisplus.spring.service.IService;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.extension.repository.IRepository;
+import com.baomidou.mybatisplus.spring.repository.CrudRepository;
 import org.apache.ibatis.session.SqlSession;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -26,16 +26,16 @@ public class ServiceTest {
 
     }
 
-    static class DemoServiceImpl extends ServiceImpl<DemoMapper, Demo> {
+    static class DemoRepositoryImpl extends CrudRepository<DemoMapper, Demo> {
 
-        public DemoServiceImpl(BaseMapper<Demo> baseMapper) {
+        public DemoRepositoryImpl(BaseMapper<Demo> baseMapper) {
             super.baseMapper = (DemoMapper) baseMapper;
         }
     }
 
-    static class DemoServiceExtend extends DemoServiceImpl {
+    static class DemoRepositoryExtend extends DemoRepositoryImpl {
 
-        public DemoServiceExtend(BaseMapper<Demo> baseMapper) {
+        public DemoRepositoryExtend(BaseMapper<Demo> baseMapper) {
             super(baseMapper);
         }
     }
@@ -47,28 +47,29 @@ public class ServiceTest {
                 DemoMapper.class);
         BaseMapper<Demo> baseMapper = (BaseMapper<Demo>) mybatisMapperProxyFactory
                 .newInstance(Mockito.mock(SqlSession.class));
-        IService<Demo>[] services = new IService[]{new DemoServiceImpl(baseMapper), new DemoServiceExtend(baseMapper)};
-        for (IService<Demo> service : services) {
-            ServiceImpl<?, ?> impl = (ServiceImpl<?, ?>) service;
+        IRepository<Demo>[] services = new IRepository[]{new DemoRepositoryImpl(baseMapper),
+                new DemoRepositoryExtend(baseMapper)};
+        for (IRepository<Demo> service : services) {
+            CrudRepository<?, ?> impl = (CrudRepository<?, ?>) service;
             assertThat(impl.getEntityClass()).isEqualTo(Demo.class);
             assertThat(impl.getMapperClass()).isEqualTo(DemoMapper.class);
         }
     }
 
-    static class MyServiceImpl<M extends BaseMapper<T>, T> extends ServiceImpl<M, T> {
+    static class MyRepositoryImpl<M extends BaseMapper<T>, T> extends CrudRepository<M, T> {
 
     }
 
-    static class MyServiceExtend extends MyServiceImpl<DemoMapper, Demo> {
+    static class MyRepositoryExtend extends MyRepositoryImpl<DemoMapper, Demo> {
 
     }
 
     @Test
     void shouldResolveSuperClassGenericType() {
         // 多重继承测试
-        assertThat(ReflectionKit.getSuperClassGenericType(MyServiceExtend.class, ServiceImpl.class, 0))
+        assertThat(ReflectionKit.getSuperClassGenericType(MyRepositoryExtend.class, CrudRepository.class, 0))
                 .isEqualTo(DemoMapper.class);
-        assertThat(ReflectionKit.getSuperClassGenericType(MyServiceExtend.class, ServiceImpl.class, 1))
+        assertThat(ReflectionKit.getSuperClassGenericType(MyRepositoryExtend.class, CrudRepository.class, 1))
                 .isEqualTo(Demo.class);
     }
 }

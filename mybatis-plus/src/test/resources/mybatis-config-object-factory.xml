@@ -9,7 +9,7 @@
         <setting name="defaultEnumTypeHandler" value="org.apache.ibatis.type.EnumOrdinalTypeHandler"/>
     </settings>
 
-    <objectFactory type="com.baomidou.mybatisplus.test.reflection.ExampleObjectFactory">
+    <objectFactory type="com.baomidou.mybatisplus.test.reflection.spring.ExampleObjectFactory">
         <property name="someProperty" value="100"/>
     </objectFactory>
 </configuration>

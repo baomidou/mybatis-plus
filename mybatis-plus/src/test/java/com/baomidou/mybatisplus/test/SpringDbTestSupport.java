@@ -44,7 +44,7 @@ public abstract class SpringDbTestSupport {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableTransactionManagement
+    @EnableTransactionManagement(proxyTargetClass = true)
     public static class DatabaseConfig {
 
         @Bean

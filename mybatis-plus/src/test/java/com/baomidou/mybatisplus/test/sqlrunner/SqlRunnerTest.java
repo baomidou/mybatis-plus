@@ -12,7 +12,7 @@ import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerIntercept
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.toolkit.SqlRunner;
 import com.baomidou.mybatisplus.test.DbTestSupport;
-import com.baomidou.mybatisplus.test.h2.enums.AgeEnum;
+import com.baomidou.mybatisplus.test.h2.AgeEnum;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
