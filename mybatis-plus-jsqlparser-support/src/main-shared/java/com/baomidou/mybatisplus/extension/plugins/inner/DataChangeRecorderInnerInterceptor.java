@@ -233,15 +233,15 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         result.setOperation(operation);
         result.setTableName(tableName);
         // 回查基于单个目标表，无法还原这些结构对受影响行的限制。
-        boolean unsupportedAudit = CollectionUtils.isNotEmpty(updateStmt.getWithItemsList())
-                || CollectionUtils.isNotEmpty(updateStmt.getStartJoins())
+        boolean multiTable = CollectionUtils.isNotEmpty(updateStmt.getStartJoins())
                 || CollectionUtils.isNotEmpty(updateStmt.getJoins()) || updateStmt.getFromItem() != null;
+        boolean unsupportedAudit = multiTable || CollectionUtils.isNotEmpty(updateStmt.getWithItemsList());
         if (unsupportedAudit) {
             logger.warn("Cannot identify the rows affected by update mappedStatement={}", mappedStatement.getId());
-            if (!batchUpdateLimitationOpened) {
+            // 丢弃关联条件会放大命中范围。仅带 WITH 的单表语句保留原有上限检查。
+            if (multiTable || !batchUpdateLimitationOpened) {
                 return result;
             }
-            // 启用批量限制时沿用原有的目标表检查，但不将查询结果用作审计记录。
         }
         selectBody.setFromItem(table);
         List<Column> updateColumns = new ArrayList<>();
@@ -292,6 +292,11 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             logger.warn("Cannot bind audit query for mappedStatement={}", mappedStatement.getId(), e);
             return null;
         }
+        return copySelectBoundSql(selectSql, selectMappings, mappedStatement, boundSql);
+    }
+
+    private BoundSql copySelectBoundSql(String selectSql, List<ParameterMapping> selectMappings,
+            MappedStatement mappedStatement, BoundSql boundSql) {
         BoundSql boundSql4Select = new BoundSql(mappedStatement.getConfiguration(), selectSql, selectMappings,
                 boundSql.getParameterObject());
         // 保留 foreach 和 bind 生成的附加参数，让回查沿用 MyBatis 的原始取值规则。
@@ -714,12 +719,13 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         OperationResult result = new OperationResult();
         result.setOperation("delete");
         result.setTableName(tableName);
-        boolean unsupportedAudit = CollectionUtils.isNotEmpty(deleteStmt.getWithItemsList())
-                || CollectionUtils.isNotEmpty(deleteStmt.getJoins())
+        boolean multiTable = CollectionUtils.isNotEmpty(deleteStmt.getJoins())
                 || CollectionUtils.isNotEmpty(deleteStmt.getTables()) || hasUsingClause(deleteStmt);
+        boolean unsupportedAudit = multiTable || CollectionUtils.isNotEmpty(deleteStmt.getWithItemsList());
         if (unsupportedAudit) {
             logger.warn("Cannot identify the rows affected by delete mappedStatement={}", mappedStatement.getId());
-            if (!batchUpdateLimitationOpened) {
+            // 丢弃关联条件会放大命中范围。仅带 WITH 的单表语句保留原有上限检查。
+            if (multiTable || !batchUpdateLimitationOpened) {
                 return result;
             }
         }
@@ -731,7 +737,12 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
             selectBody.setOrderByElements(deleteStmt.getOrderByElements());
             selectBody.setLimit(deleteStmt.getLimit());
         }
-        BoundSql boundSql4Select = buildSelectBoundSql(selectBody, mappedStatement, boundSql);
+        // 单表 DELETE 的回查保留全部参数及其顺序，只有省略子句时才需要重建映射。
+        BoundSql boundSql4Select = !unsupportedAudit && deleteStmt.getReturningClause() == null
+                && deleteStmt.getOutputClause() == null
+                        ? copySelectBoundSql(
+                                selectBody.toString(), boundSql.getParameterMappings(), mappedStatement, boundSql)
+                        : buildSelectBoundSql(selectBody, mappedStatement, boundSql);
         if (boundSql4Select == null) {
             return result;
         }
@@ -763,6 +774,9 @@ public class DataChangeRecorderInnerInterceptor implements InnerInterceptor {
         return this;
     }
 
+    /**
+     * 开启批量更新和删除的行数上限检查。关联更新、关联删除及多目标删除无法通过单表回查确定影响范围， 会跳过审计和上限检查。
+     */
     public DataChangeRecorderInnerInterceptor openBatchUpdateLimitation() {
         this.batchUpdateLimitationOpened = true;
         return this;
