@@ -3,6 +3,7 @@ package com.baomidou.mybatisplus.generator.type;
 import com.baomidou.mybatisplus.generator.config.GlobalConfig;
 import com.baomidou.mybatisplus.generator.config.converts.MySqlTypeConvert;
 import com.baomidou.mybatisplus.generator.config.po.TableField;
+import com.baomidou.mybatisplus.generator.config.rules.DateType;
 import com.baomidou.mybatisplus.generator.config.rules.DbColumnType;
 import org.apache.ibatis.type.JdbcType;
 import org.junit.jupiter.api.Tag;
@@ -51,5 +52,13 @@ class TypeRegistryTest {
         metadata.setLength(precision);
         metadata.setScale(scale);
         return metadata;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"TIME_WITH_TIMEZONE,OffsetTime", "TIMESTAMP_WITH_TIMEZONE,OffsetDateTime"})
+    void preservesJdbcOffsetsInJavaTimeFields(JdbcType jdbcType, String javaType) {
+        var registry = new TypeRegistry(new GlobalConfig.Builder().dateType(DateType.TIME_PACK).build());
+        var column = registry.getColumnType(numeric(jdbcType, 0, 0));
+        assertThat(column.getPkg()).isEqualTo("java.time." + javaType);
     }
 }
