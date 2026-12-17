@@ -505,7 +505,7 @@ class TestConventionTest {
             if (!Files.isRegularFile(script)) {
                 continue;
             }
-            boolean versionModule = name.startsWith("mybatis-plus-jsqlparser-support/mybatis-plus-jsqlparser")
+            boolean versionModule = name.startsWith("mybatis-plus-jsqlparser-support/mybatis-plus-jsqlparser-")
                     && !name.endsWith("common");
             String text = read(script);
             if (versionModule) {
@@ -867,11 +867,11 @@ class TestConventionTest {
             }
             // 与四个 JSqlParser 版本模块的 main 源集保持一致，共享类仍属于各消费模块。
             if (Set.of(
-                    "mybatis-plus-jsqlparser", "mybatis-plus-jsqlparser-4.9", "mybatis-plus-jsqlparser-5.0",
-                    "mybatis-plus-jsqlparser-5.2").contains(lastName(module))) {
+                    "mybatis-plus-jsqlparser-4.9", "mybatis-plus-jsqlparser-5.0", "mybatis-plus-jsqlparser-5.2",
+                    "mybatis-plus-jsqlparser-5.4").contains(lastName(module))) {
                 mainSources.addAll(sources(module.getParent().resolve("src/main-shared/java")));
             }
-            if (Set.of("mybatis-plus-jsqlparser", "mybatis-plus-jsqlparser-5.0", "mybatis-plus-jsqlparser-5.2")
+            if (Set.of("mybatis-plus-jsqlparser-5.0", "mybatis-plus-jsqlparser-5.2", "mybatis-plus-jsqlparser-5.4")
                     .contains(lastName(module))) {
                 mainSources.addAll(sources(module.getParent().resolve("src/main-shared-5x/java")));
             }

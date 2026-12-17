@@ -208,7 +208,8 @@ The JSqlParser versions below reflect the dependency configuration in the curren
 
 | MyBatis-Plus module | JSqlParser version | JDK requirement |
 | --- | --- | --- |
-| `mybatis-plus-jsqlparser` | 5.4 | JDK 11+ |
+| `mybatis-plus-jsqlparser` (default, pulls in the 5.4 adapter) | 5.4 | JDK 11+ |
+| `mybatis-plus-jsqlparser-5.4` | 5.4 | JDK 11+ |
 | `mybatis-plus-jsqlparser-5.2` | 5.2 | JDK 11+ |
 | `mybatis-plus-jsqlparser-5.0` | 5.0 | JDK 11+ |
 | `mybatis-plus-jsqlparser-4.9` | 4.9 | JDK 8+ |

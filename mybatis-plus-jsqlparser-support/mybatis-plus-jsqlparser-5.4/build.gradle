@@ -1,0 +1,40 @@
+compileJava {
+    options.release = 11
+}
+
+dependencies {
+    api "com.github.jsqlparser:jsqlparser:5.4"
+}
+
+compileJava.dependsOn(processResources)
+
+// 各版本独立编译共享源码和测试，保留各自的 JSqlParser 依赖
+sourceSets {
+    main {
+        java {
+            srcDir "${project(':mybatis-plus-jsqlparser-support').projectDir}/src/main-shared/java"
+            srcDir "${project(':mybatis-plus-jsqlparser-support').projectDir}/src/main-shared-5x/java"
+        }
+    }
+    test {
+        java {
+            srcDir "${project(':mybatis-plus-jsqlparser-support').projectDir}/src/test-shared/java"
+        }
+    }
+}
+
+// FST inspects JDK fields reflectively when FstFactory is constructed.
+// 用 withType(Test) 而不是 test {}，分层任务 testUnit/testIntegration 才拿得到这些 jvmArgs。
+tasks.withType(Test).configureEach {
+    doFirst {
+        if (javaLauncher.get().metadata.languageVersion.asInt() >= 9) {
+            jvmArgs '--add-opens=java.base/java.lang=ALL-UNNAMED',
+                '--add-opens=java.base/java.math=ALL-UNNAMED',
+                '--add-opens=java.base/java.util=ALL-UNNAMED',
+                '--add-opens=java.base/java.util.concurrent=ALL-UNNAMED',
+                '--add-opens=java.base/java.net=ALL-UNNAMED',
+                '--add-opens=java.base/java.text=ALL-UNNAMED',
+                '--add-opens=java.sql/java.sql=ALL-UNNAMED'
+        }
+    }
+}

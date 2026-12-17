@@ -39,7 +39,7 @@ Fury 和 Fory 注册全部类型。修改清单时需保留已有类型的注册
 想要耗时对比表：把下面提示词发给有本仓库访问能力的 AI，它会自行运行测试、提取输出并直接给出表格：
 
 ```text
-汇总 mybatis-plus 四个 JSqlParser 版本模块（mybatis-plus-jsqlparser-4.9 / -5.0 / -5.2 及使用 5.4 的 mybatis-plus-jsqlparser，位于
+汇总 mybatis-plus 四个 JSqlParser 版本模块（mybatis-plus-jsqlparser-4.9 / -5.0 / -5.2 / -5.4，位于
 mybatis-plus-jsqlparser-support 下）的 JsqlParserSerialPerfTest 耗时：
 对每个模块运行该测试，从各模块 build/test-results/test/TEST-*JsqlParserSerialPerfTest.xml 的 system-out
 提取 logger 以 JsqlParserSerialPerfTest 结尾的 INFO 行，

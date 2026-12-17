@@ -45,7 +45,7 @@
 | mybatis-plus | 8 | 52 | 聚合模块 |
 | mybatis-plus-generator | 8 | 52 | 代码生成器 |
 | mybatis-plus-jsqlparser-4.9 | 8 | 52 | JSqlParser 4.9 支持 |
-| mybatis-plus-jsqlparser (5.4) | 11 | 55 | JSqlParser 5.x 需要 JDK 11+ |
+| mybatis-plus-jsqlparser-5.4 | 11 | 55 | JSqlParser 5.4 支持 |
 | mybatis-plus-jsqlparser-5.0 | 11 | 55 | JSqlParser 5.0 支持 |
 | mybatis-plus-jsqlparser-5.2 | 11 | 55 | JSqlParser 5.2 支持 |
 | spring-boot-*-starter | 17 | 61 | Spring Boot 3/4 需要 JDK 17+ |
@@ -86,7 +86,7 @@ GitHub Actions 工作流（`.github/workflows/build.yml`）采用多 JDK 并行�
 ## T2 一个被测类只有一处测试
 
 类名 `<被测类>Test`，简单名在全仓唯一。新增测试类不允许用 `*Tests`、`*TestCase`、`*IT` 后缀。
-多版本（JSqlParser 4.9/5.0/5.2/5.4、Boot 2/3/4）的支持靠共享源——`mybatis-plus-jsqlparser-common/src/test-shared`
+多版本（JSqlParser 4.9/5.0/5.2/5.4、Boot 2/3/4）的支持靠共享源——`mybatis-plus-jsqlparser-support/src/test-shared`
 里那份源码随各版本类路径重复编译，版本差异（解析能力、关键字渲染）在
 `JSqlParserRenderings` 里按 JSqlParser 版本**显式登记**成画像，未登记的版本直接构建失败；
 `JSqlParserRenderingsTest` 在每个版本模块里逐项校验画像与依赖实际行为一致，不允许拿解析器自己的输出

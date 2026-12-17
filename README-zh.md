@@ -188,7 +188,8 @@ testImplementation 'com.baomidou:mybatis-plus-boot-starter-test:Latest Version'
 
 | MyBatis-Plus 模块 | JSqlParser 版本 | JDK 要求 |
 | --- | --- | --- |
-| `mybatis-plus-jsqlparser` | 5.4 | JDK 11+ |
+| `mybatis-plus-jsqlparser`（默认，传递引入 5.4 适配模块） | 5.4 | JDK 11+ |
+| `mybatis-plus-jsqlparser-5.4` | 5.4 | JDK 11+ |
 | `mybatis-plus-jsqlparser-5.2` | 5.2 | JDK 11+ |
 | `mybatis-plus-jsqlparser-5.0` | 5.0 | JDK 11+ |
 | `mybatis-plus-jsqlparser-4.9` | 4.9 | JDK 8+ |

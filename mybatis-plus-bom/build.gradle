@@ -30,6 +30,7 @@ dependencyManagement {
         dependency "com.baomidou:mybatis-plus-jsqlparser-4.9:${APP_VERSION}"
         dependency "com.baomidou:mybatis-plus-jsqlparser-5.0:${APP_VERSION}"
         dependency "com.baomidou:mybatis-plus-jsqlparser-5.2:${APP_VERSION}"
+        dependency "com.baomidou:mybatis-plus-jsqlparser-5.4:${APP_VERSION}"
 
         dependency lib['mybatis-thymeleaf']
         dependency lib['mybatis-freemarker']
