@@ -1,5 +1,5 @@
 diff --git a/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java b/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
-index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..08edbc4fdffe41bfebf5e567efc6c4046842da54 100644
+index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..43b231055c9a8217323784e142cde142ae840bb1 100644
 --- a/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
 +++ b/mybatis-plus-core/src/main/java/com/baomidou/mybatisplus/core/MybatisXMLConfigBuilder.java
 @@ -1,22 +1,24 @@
@@ -120,15 +120,6 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..08edbc4fdffe41bfebf5e567efc6c404
              Properties props) {
          super(newConfig(configClass));
          ErrorContext.instance().resource("SQL Mapper Configuration");
-@@ -139,7 +139,7 @@ public class XMLConfigBuilder extends BaseBuilder {
-         }
-         Properties props = context.getChildrenAsProperties();
-         // Check that all settings are known to the configuration class
--        MetaClass metaConfig = MetaClass.forClass(Configuration.class, localReflectorFactory);
-+        MetaClass metaConfig = MetaClass.forClass(configuration.getClass(), localReflectorFactory);
-         for (Object key : props.keySet()) {
-             if (!metaConfig.hasSetter(String.valueOf(key))) {
-                 throw new BuilderException(
 @@ -268,13 +268,14 @@ public class XMLConfigBuilder extends BaseBuilder {
          configuration.setProxyFactory((ProxyFactory) createInstance(props.getProperty("proxyFactory")));
          configuration.setLazyLoadingEnabled(booleanValueOf(props.getProperty("lazyLoadingEnabled"), false));
@@ -145,20 +136,18 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..08edbc4fdffe41bfebf5e567efc6c404
          configuration.setSafeRowBoundsEnabled(booleanValueOf(props.getProperty("safeRowBoundsEnabled"), false));
          configuration.setLocalCacheScope(LocalCacheScope.valueOf(props.getProperty("localCacheScope", "SESSION")));
          configuration.setJdbcTypeForNull(JdbcType.valueOf(props.getProperty("jdbcTypeForNull", "OTHER")));
-@@ -294,6 +295,12 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -294,6 +295,10 @@ public class XMLConfigBuilder extends BaseBuilder {
                  booleanValueOf(props.getProperty("argNameBasedConstructorAutoMapping"), false));
          configuration.setDefaultSqlProviderType(resolveClass(props.getProperty("defaultSqlProviderType")));
          configuration.setNullableOnForEach(booleanValueOf(props.getProperty("nullableOnForEach"), false));
 +        // TODO 这里改变了原生行为
 +        configuration.setMapUnderscoreToCamelCase(booleanValueOf(props.getProperty("mapUnderscoreToCamelCase"), true));
-+        if (configuration instanceof MybatisConfiguration) {
-+            ((MybatisConfiguration) configuration)
-+                    .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
-+        }
++        ((MybatisConfiguration) configuration)
++                .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
      }
  
      private void environmentsElement(XNode context) throws Exception {
-@@ -402,15 +409,15 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -402,15 +407,15 @@ public class XMLConfigBuilder extends BaseBuilder {
                  if (resource != null && url == null && mapperClass == null) {
                      ErrorContext.instance().resource(resource);
                      try (InputStream inputStream = Resources.getResourceAsStream(resource)) {
@@ -178,7 +167,7 @@ index 0478b7daa02571a39c0c7bbbc3aa833337cf82ba..08edbc4fdffe41bfebf5e567efc6c404
                          mapperParser.parse();
                      }
                  } else if (resource == null && url == null && mapperClass != null) {
-@@ -441,5 +448,4 @@ public class XMLConfigBuilder extends BaseBuilder {
+@@ -441,5 +446,4 @@ public class XMLConfigBuilder extends BaseBuilder {
              throw new BuilderException("Failed to create a new Configuration instance.", ex);
          }
      }

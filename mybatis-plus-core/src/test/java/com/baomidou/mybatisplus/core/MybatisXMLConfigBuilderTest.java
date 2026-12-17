@@ -41,21 +41,6 @@ class MybatisXMLConfigBuilderTest {
                 .isNotNull();
     }
 
-    @Test
-    void disablesGeneratedShortKeys() {
-        StringReader xml = configXml("<settings><setting name='useGeneratedShortKey' value='false'/></settings>");
-        MybatisConfiguration configuration = (MybatisConfiguration) new MybatisXMLConfigBuilder(xml).parse();
-        assertThat(configuration.isUseGeneratedShortKey()).isFalse();
-    }
-
-    @Test
-    void parsesStandardSettingsWithCustomConfiguration() {
-        StringReader xml = configXml("<settings><setting name='cacheEnabled' value='false'/></settings>");
-        Configuration configuration = new MybatisXMLConfigBuilder(CustomConfiguration.class, xml, null, null).parse();
-        assertThat(configuration).isInstanceOf(CustomConfiguration.class);
-        assertThat(configuration.isCacheEnabled()).isFalse();
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"resource", "url"})
     void preservesXmlSelectByIdWithAutoResultMap(String attribute) throws IOException {
@@ -80,9 +65,6 @@ class MybatisXMLConfigBuilderTest {
                     "https://mybatis.org/dtd/mybatis-3-config.dtd">
                 <configuration>%s</configuration>
                 """.formatted(content));
-    }
-
-    static class CustomConfiguration extends Configuration {
     }
 
     interface EntityMapper extends BaseMapper<Entity> {

@@ -139,7 +139,7 @@ public class MybatisXMLConfigBuilder extends BaseBuilder {
         }
         Properties props = context.getChildrenAsProperties();
         // Check that all settings are known to the configuration class
-        MetaClass metaConfig = MetaClass.forClass(configuration.getClass(), localReflectorFactory);
+        MetaClass metaConfig = MetaClass.forClass(Configuration.class, localReflectorFactory);
         for (Object key : props.keySet()) {
             if (!metaConfig.hasSetter(String.valueOf(key))) {
                 throw new BuilderException(
@@ -297,10 +297,8 @@ public class MybatisXMLConfigBuilder extends BaseBuilder {
         configuration.setNullableOnForEach(booleanValueOf(props.getProperty("nullableOnForEach"), false));
         // TODO 这里改变了原生行为
         configuration.setMapUnderscoreToCamelCase(booleanValueOf(props.getProperty("mapUnderscoreToCamelCase"), true));
-        if (configuration instanceof MybatisConfiguration) {
-            ((MybatisConfiguration) configuration)
-                    .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
-        }
+        ((MybatisConfiguration) configuration)
+                .setUseGeneratedShortKey(booleanValueOf(props.getProperty("useGeneratedShortKey"), true));
     }
 
     private void environmentsElement(XNode context) throws Exception {
