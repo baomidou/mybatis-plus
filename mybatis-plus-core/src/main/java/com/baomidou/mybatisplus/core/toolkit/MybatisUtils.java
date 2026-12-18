@@ -50,7 +50,8 @@ public class MybatisUtils {
     public TypeHandler<?> resolveTypeHandler(Class<?> resultType, String property,
             Class<? extends TypeHandler<?>> typeHandler, Class<?> javaTypeClass,
             Supplier<TypeHandler<?>> defaultResolveTypeHandler) {
-        if (null != typeHandler && IJsonTypeHandler.class.isAssignableFrom(typeHandler)) {
+        if (null != typeHandler && StringUtils.isNotBlank(property)
+                && IJsonTypeHandler.class.isAssignableFrom(typeHandler)) {
             TypeHandler<?> typeHandlerInstance = null;
             Class<?> currentResultType = resultType;
             while (currentResultType != null && !Object.class.equals(currentResultType)) {
