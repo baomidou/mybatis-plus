@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.jsqlparser.enums.ExpressionAppendMode;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import net.sf.jsqlparser.expression.*;
 import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
@@ -312,7 +313,7 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
         }
 
         //对于 on 表达式写在最后的 join，需要记录下前面多个 on 的表名
-        Deque<List<Table>> onTableDeque = new LinkedList<>();
+        Deque<PendingJoin> onTableDeque = new ArrayDeque<>();
         for (Join join : joins) {
             // 先处理原有 ON 中的子查询，避免再次遍历插件追加的条件。
             join.getOnExpressions().forEach(on -> processSelectExpression(on, context));
@@ -329,9 +330,9 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
 
             if (joinTables != null && !joinTables.isEmpty()) {
 
-                // 无 ON 的交叉连接与逗号连接一样，保留两侧表供后续 ON 或 WHERE 追加条件。
-                if (join.isSimple() || (join.isCross() && join.getOnExpressions().isEmpty())
-                        || isInnerUsingJoin(join)) {
+                // 无需匹配 ON 的连接，保留两侧表供后续 ON 或 WHERE 追加条件。
+                if (join.isSimple() || (join.isCross() && join.getOnExpressions().isEmpty()) || isInnerUsingJoin(join)
+                        || isNaturalInnerJoin(join)) {
                     mainTables.addAll(joinTables);
                     leftTable = joinTables.get(0);
                     continue;
@@ -372,17 +373,18 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
                     leftTable = mainTable == null ? joinTable : mainTable;
                     continue;
                 }
-                // 表名压栈，忽略的表压入 null，以便后续不处理
-                onTableDeque.push(onTables);
+                // 等待后置 ON，同时记住当前主表的末尾，以便按原顺序补回无 ON 的表。
+                Table previous = mainTables.isEmpty() ? null : mainTables.get(mainTables.size() - 1);
+                onTableDeque.push(new PendingJoin(onTables, isOuterJoin(join), previous));
                 // 尾缀多个 on 表达式的时候统一处理
                 if (originOnExpressions.size() > 1) {
                     Collection<Expression> onExpressions = new LinkedList<>();
                     for (Expression originOnExpression : originOnExpressions) {
-                        List<Table> currentTableList = onTableDeque.poll();
-                        if (CollectionUtils.isEmpty(currentTableList)) {
+                        PendingJoin pending = onTableDeque.poll();
+                        if (pending == null || CollectionUtils.isEmpty(pending.tables)) {
                             onExpressions.add(originOnExpression);
                         } else {
-                            onExpressions.add(builderExpression(originOnExpression, currentTableList, context));
+                            onExpressions.add(builderExpression(originOnExpression, pending.tables, context));
                         }
                     }
                     join.setOnExpressions(onExpressions);
@@ -394,15 +396,37 @@ public abstract class BaseMultiTableInnerInterceptor extends JsqlParserSupport i
             }
         }
 
+        // 未匹配到 ON 的内连接改在 WHERE 过滤，外连接的条件不能移入 WHERE。
+        for (PendingJoin pending : onTableDeque) {
+            if (!pending.outer) {
+                mainTables.addAll(mainTables.indexOf(pending.previous) + 1, pending.tables);
+            }
+        }
         return mainTables;
+    }
+
+    @RequiredArgsConstructor
+    private static class PendingJoin {
+
+        private final List<Table> tables;
+        private final boolean outer;
+        private final Table previous;
+    }
+
+    private boolean isOuterJoin(Join join) {
+        return join.isLeft() || join.isRight() || join.isFull() || join.isOuter();
+    }
+
+    private boolean isNaturalInnerJoin(Join join) {
+        return join.isNatural() && !isOuterJoin(join);
     }
 
     /**
      * 判断连接是否为带 USING 的内连接。将涉及的表留给后续 ON 或 WHERE 处理，可保留 USING 对同名列的合并。
      */
     private boolean isInnerUsingJoin(Join join) {
-        return CollectionUtils.isNotEmpty(join.getUsingColumns()) && !join.isLeft() && !join.isRight() && !join.isFull()
-                && !join.isOuter() && !join.isCross() && !join.isNatural();
+        return CollectionUtils.isNotEmpty(join.getUsingColumns()) && !isOuterJoin(join) && !join.isCross()
+                && !join.isNatural();
     }
 
     /**
