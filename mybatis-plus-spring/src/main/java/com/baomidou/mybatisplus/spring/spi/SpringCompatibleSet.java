@@ -31,6 +31,7 @@ import org.mybatis.spring.MyBatisExceptionTranslator;
 import org.mybatis.spring.SqlSessionHolder;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.mybatis.spring.SqlSessionUtils;
+import org.springframework.aop.framework.Advised;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
@@ -128,7 +129,19 @@ public class SpringCompatibleSet implements CompatibleSet {
         Object result = mapper;
         if (AopUtils.isLoadSpringAop()) {
             while (org.springframework.aop.support.AopUtils.isAopProxy(result)) {
-                result = AopProxyUtils.getSingletonTarget(result);
+                Object target = AopProxyUtils.getSingletonTarget(result);
+                if (target == null && result instanceof Advised) {
+                    try {
+                        target = ((Advised) result).getTargetSource().getTarget();
+                    } catch (Exception e) {
+                        LOG.warn("Failed to resolve Spring AOP proxy target: " + e);
+                        break;
+                    }
+                }
+                if (target == null || target == result) {
+                    break;
+                }
+                result = target;
             }
         }
         return result;
