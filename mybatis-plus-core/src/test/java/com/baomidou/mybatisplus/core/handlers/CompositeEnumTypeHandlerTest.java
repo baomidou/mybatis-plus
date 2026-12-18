@@ -91,6 +91,8 @@ class CompositeEnumTypeHandlerTest {
         assertThat(delegateOf(new CompositeEnumTypeHandler<>(ColorEnum.class))).isInstanceOf(EnumTypeHandler.class);
         CompositeEnumTypeHandler.setDefaultEnumTypeHandler(MybatisEnumTypeHandler.class);
         assertThat(delegateOf(new CompositeEnumTypeHandler<>(ColorEnum.class))).isInstanceOf(EnumTypeHandler.class);
+        CompositeEnumTypeHandler.setDefaultEnumTypeHandler(CompositeEnumTypeHandler.class);
+        assertThat(delegateOf(new CompositeEnumTypeHandler<>(ColorEnum.class))).isInstanceOf(EnumTypeHandler.class);
     }
 
     @Test
