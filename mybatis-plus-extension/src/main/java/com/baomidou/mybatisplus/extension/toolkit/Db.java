@@ -178,7 +178,7 @@ public class Db {
      * @param updateWrapper 实体对象封装操作类 {@link com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper}
      */
     public static <T> boolean update(T entity, AbstractWrapper<T, ?, ?> updateWrapper) {
-        Class<T> entityClass = entity != null && updateWrapper.getEntityClass() == null
+        Class<T> entityClass = entity != null && (updateWrapper == null || updateWrapper.getEntityClass() == null)
                 ? getEntityClass(entity)
                 : getEntityClass(updateWrapper);
         return SqlHelper
