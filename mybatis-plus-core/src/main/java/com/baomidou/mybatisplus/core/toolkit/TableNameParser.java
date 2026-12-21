@@ -48,6 +48,10 @@ public final class TableNameParser {
     private static final String TOKEN_UPDATE = "update";
     private static final String TOKEN_CREATE = "create";
     private static final String TOKEN_INDEX = "index";
+    private static final String TOKEN_SELECT = "select";
+    private static final String TOKEN_FOR = "for";
+    private static final String TOKEN_NO = "no";
+    private static final String TOKEN_KEY = "key";
 
     private static final String KEYWORD_JOIN = "join";
     private static final String KEYWORD_INTO = "into";
@@ -159,6 +163,8 @@ public final class TableNameParser {
         return index;
     }
 
+    private final String sql;
+
     private final List<SqlToken> tokens;
 
     /**
@@ -167,6 +173,7 @@ public final class TableNameParser {
      * @param sql 需要解析的 SQL 语句
      */
     public TableNameParser(String sql) {
+        this.sql = sql;
         tokens = fetchAllTokens(sql);
     }
 
@@ -206,6 +213,9 @@ public final class TableNameParser {
                 } else if (isOnDuplicateKeyUpdate(current, index)) {
                     index = skipDuplicateKeyUpdateIndex(index);
                 } else if (concerned.contains(current.toLowerCase(Locale.ROOT))) {
+                    if (isSelectForUpdate(current, tokens, index - 1)) {
+                        continue;
+                    }
                     if (hasMoreTokens(tokens, index)) {
                         SqlToken next = tokens.get(index++);
                         if (TOKEN_UPDATE.equalsIgnoreCase(current) && IGNORE.equalsIgnoreCase(next.getValue())) {
@@ -313,6 +323,148 @@ public final class TableNameParser {
 
     private static boolean isFromToken(String currentToken) {
         return KEYWORD_FROM.equalsIgnoreCase(currentToken);
+    }
+
+    private boolean isSelectForUpdate(String currentToken, List<SqlToken> tokens, int currentIndex) {
+        if (!TOKEN_UPDATE.equalsIgnoreCase(currentToken) || currentIndex == 0) {
+            return false;
+        }
+        int forIndex;
+        if (TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())) {
+            forIndex = currentIndex - 1;
+        } else if (currentIndex >= 3 && TOKEN_KEY.equalsIgnoreCase(tokens.get(currentIndex - 1).getValue())
+                && TOKEN_NO.equalsIgnoreCase(tokens.get(currentIndex - 2).getValue())
+                && TOKEN_FOR.equalsIgnoreCase(tokens.get(currentIndex - 3).getValue())) {
+            forIndex = currentIndex - 3;
+        } else {
+            return false;
+        }
+        for (int i = 0; i < forIndex; i++) {
+            SqlToken token = tokens.get(i);
+            if (TOKEN_SELECT.equalsIgnoreCase(token.getValue()) && !isQuotedToken(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isQuotedToken(SqlToken token) {
+        int limit = token.getStart();
+        for (int i = 0; i < limit;) {
+            char current = sql.charAt(i);
+            if (current == '-' && i + 1 < limit && sql.charAt(i + 1) == '-') {
+                int end = sql.indexOf('\n', i + 2);
+                i = end < 0 ? limit : end + 1;
+                continue;
+            }
+            if (current == '/' && i + 1 < limit && sql.charAt(i + 1) == '*') {
+                int end = sql.indexOf("*/", i + 2);
+                i = end < 0 ? limit : end + 2;
+                continue;
+            }
+            int literalEnd = findLiteralEnd(i);
+            if (literalEnd >= limit) {
+                return true;
+            }
+            if (literalEnd >= 0) {
+                i = literalEnd + 1;
+            } else {
+                i++;
+            }
+        }
+        return false;
+    }
+
+    private int findLiteralEnd(int start) {
+        char current = sql.charAt(start);
+        if ((current == 'q' || current == 'Q') && isAlternativeQuoteStart(start, 1)) {
+            return findAlternativeQuoteEnd(start + 2);
+        }
+        if ((current == 'n' || current == 'N') && isAlternativeQuoteStart(start, 2)) {
+            return findAlternativeQuoteEnd(start + 3);
+        }
+        if (current == '$') {
+            int delimiterEnd = findDollarQuoteDelimiterEnd(start);
+            if (delimiterEnd >= 0) {
+                String delimiter = sql.substring(start, delimiterEnd + 1);
+                int end = sql.indexOf(delimiter, delimiterEnd + 1);
+                return end < 0 ? sql.length() : end + delimiter.length() - 1;
+            }
+        }
+        if (current == '\'' || current == '"' || current == '`') {
+            for (int i = start + 1; i < sql.length(); i++) {
+                if (sql.charAt(i) == current) {
+                    if (i + 1 < sql.length() && sql.charAt(i + 1) == current) {
+                        i++;
+                    } else {
+                        return i;
+                    }
+                }
+            }
+            return sql.length();
+        }
+        return -1;
+    }
+
+    private boolean isAlternativeQuoteStart(int start, int quoteOffset) {
+        if (start > 0 && isIdentifierPart(sql.charAt(start - 1))) {
+            return false;
+        }
+        int quoteIndex = start + quoteOffset;
+        return quoteIndex + 1 < sql.length() && sql.charAt(quoteIndex) == '\'';
+    }
+
+    private int findAlternativeQuoteEnd(int delimiterIndex) {
+        char opening = sql.charAt(delimiterIndex);
+        char closing;
+        switch (opening) {
+            case '[' :
+                closing = ']';
+                break;
+            case '{' :
+                closing = '}';
+                break;
+            case '(' :
+                closing = ')';
+                break;
+            case '<' :
+                closing = '>';
+                break;
+            default :
+                closing = opening;
+        }
+        for (int i = delimiterIndex + 1; i + 1 < sql.length(); i++) {
+            if (sql.charAt(i) == closing && sql.charAt(i + 1) == '\'') {
+                return i + 1;
+            }
+        }
+        return sql.length();
+    }
+
+    private int findDollarQuoteDelimiterEnd(int start) {
+        int i = start + 1;
+        if (i < sql.length() && sql.charAt(i) == '$') {
+            return i;
+        }
+        if (i >= sql.length() || (!Character.isLetter(sql.charAt(i)) && sql.charAt(i) != '_')) {
+            return -1;
+        }
+        i++;
+        while (i < sql.length()) {
+            char current = sql.charAt(i);
+            if (current == '$') {
+                return i;
+            }
+            if (!Character.isLetterOrDigit(current) && current != '_') {
+                return -1;
+            }
+            i++;
+        }
+        return -1;
+    }
+
+    private static boolean isIdentifierPart(char current) {
+        return Character.isLetterOrDigit(current) || current == '_' || current == '$';
     }
 
     private int skipDuplicateKeyUpdateIndex(int index) {
