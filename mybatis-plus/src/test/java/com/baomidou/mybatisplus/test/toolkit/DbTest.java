@@ -115,6 +115,15 @@ class DbTest extends DbTestSupport<EntityMapper> {
     }
 
     @Test
+    void updatesAllRowsWithTheEntityAndANullWrapper() {
+        Entity changes = new Entity();
+        changes.setName("updated");
+        assertThat(Db.update(changes, null)).isTrue();
+        assertThat(Db.getById(1L, Entity.class).getName()).isEqualTo("updated");
+        assertThat(Db.getById(2L, Entity.class).getName()).isEqualTo("updated");
+    }
+
+    @Test
     void shouldUpdateBatchById() {
         Entity sheep = new Entity();
         sheep.setId(1L);
