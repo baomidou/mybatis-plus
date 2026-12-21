@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.test.h2.AgeEnum;
 import com.baomidou.mybatisplus.test.h2.H2User;
 import com.baomidou.mybatisplus.test.h2.H2UserMapper;
-import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringTest;
+import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringSupport;
 import com.baomidou.mybatisplus.test.h2.spring.H2SpringConfig;
 import com.baomidou.mybatisplus.test.h2.spring.MybatisPlusConfig;
 import org.junit.jupiter.api.Tag;
@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserLogicDeleteTest.TABLE_PREFIX)
 @DirtiesContext
 @Tag("integration")
-class H2UserLogicDeleteTest extends AbstractH2UserSpringTest {
+class H2UserLogicDeleteTest extends AbstractH2UserSpringSupport {
 
     static final String TABLE_PREFIX = "zz_logic_";
 

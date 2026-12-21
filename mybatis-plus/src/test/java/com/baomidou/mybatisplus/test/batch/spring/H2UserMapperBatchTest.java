@@ -7,7 +7,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.toolkit.SqlHelper;
 import com.baomidou.mybatisplus.test.h2.H2User;
 import com.baomidou.mybatisplus.test.h2.H2UserMapper;
-import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringTest;
+import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringSupport;
 import com.baomidou.mybatisplus.test.h2.spring.H2SpringConfig;
 import com.baomidou.mybatisplus.test.h2.spring.MybatisPlusConfig;
 import org.apache.ibatis.exceptions.PersistenceException;
@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserMapperBatchTest.TABLE_PREFIX)
 @DirtiesContext
 @Tag("integration")
-class H2UserMapperBatchTest extends AbstractH2UserSpringTest {
+class H2UserMapperBatchTest extends AbstractH2UserSpringSupport {
 
     static final String TABLE_PREFIX = "zz_mbatch_";
 

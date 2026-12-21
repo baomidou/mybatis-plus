@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.OrderItem;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.test.h2.H2User;
-import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringTest;
+import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringSupport;
 import com.baomidou.mybatisplus.test.h2.spring.H2SpringConfig;
 import com.baomidou.mybatisplus.test.h2.spring.MybatisPlusConfig;
 import org.junit.jupiter.api.Tag;
@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 @TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserPageTest.TABLE_PREFIX)
 @DirtiesContext
 @Tag("integration")
-class H2UserPageTest extends AbstractH2UserSpringTest {
+class H2UserPageTest extends AbstractH2UserSpringSupport {
 
     static final String TABLE_PREFIX = "zz_page_";
 

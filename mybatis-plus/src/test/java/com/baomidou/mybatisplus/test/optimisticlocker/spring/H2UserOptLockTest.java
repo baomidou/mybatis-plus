@@ -3,7 +3,7 @@ package com.baomidou.mybatisplus.test.optimisticlocker.spring;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.test.h2.AgeEnum;
 import com.baomidou.mybatisplus.test.h2.H2User;
-import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringTest;
+import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringSupport;
 import com.baomidou.mybatisplus.test.h2.spring.H2SpringConfig;
 import com.baomidou.mybatisplus.test.h2.spring.MybatisPlusConfig;
 import org.junit.jupiter.api.Tag;
@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.fail;
 @TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserOptLockTest.TABLE_PREFIX)
 @DirtiesContext
 @Tag("integration")
-class H2UserOptLockTest extends AbstractH2UserSpringTest {
+class H2UserOptLockTest extends AbstractH2UserSpringSupport {
 
     static final String TABLE_PREFIX = "zz_optlock_";
 

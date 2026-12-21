@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * H2 Spring 测试公共支撑。
  */
-public abstract class AbstractH2UserSpringTest extends SpringDbTestSupport {
+public abstract class AbstractH2UserSpringSupport extends SpringDbTestSupport {
 
     @Autowired
     protected H2UserRepository userService;

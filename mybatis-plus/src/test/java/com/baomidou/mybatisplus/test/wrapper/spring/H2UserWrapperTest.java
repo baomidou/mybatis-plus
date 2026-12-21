@@ -11,7 +11,7 @@ import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.test.h2.AgeEnum;
 import com.baomidou.mybatisplus.test.h2.H2User;
-import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringTest;
+import com.baomidou.mybatisplus.test.h2.spring.AbstractH2UserSpringSupport;
 import com.baomidou.mybatisplus.test.h2.spring.H2SpringConfig;
 import com.baomidou.mybatisplus.test.h2.spring.H2UserNameJsonTypeHandler;
 import com.baomidou.mybatisplus.test.h2.spring.MybatisPlusConfig;
@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestPropertySource(properties = MybatisPlusConfig.TABLE_PREFIX_PROPERTY + "=" + H2UserWrapperTest.TABLE_PREFIX)
 @DirtiesContext
 @Tag("integration")
-class H2UserWrapperTest extends AbstractH2UserSpringTest {
+class H2UserWrapperTest extends AbstractH2UserSpringSupport {
 
     static final String TABLE_PREFIX = "zz_wrapper_";
 
