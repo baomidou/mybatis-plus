@@ -4,6 +4,7 @@ import org.h2.Driver;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,6 +52,22 @@ public class DdlScriptTest {
         errors.clear();
         assertThatExceptionOfType(org.apache.ibatis.jdbc.RuntimeSqlException.class).as("没有消费者的重载要把异常抛出来")
                 .isThrownBy(() -> ddlScript.run("select * from zz_missing_table;"));
+    }
+
+    @Test
+    void usesConfiguredDelimiterUnlessExplicitlyOverridden() throws Exception {
+        DdlScript ddlScript = ddlScript().scriptRunner(runner -> {
+            runner.setLogWriter(null);
+            runner.setDelimiter("$$");
+        });
+        String sql = "select 1 from dual $$";
+        ddlScript.run(sql);
+        ddlScript.run(new StringReader(sql));
+        ddlScript.run(new StringReader(sql), false);
+        assertThat(ddlScript.run(sql, errors::add)).isTrue();
+        assertThat(ddlScript.execute(Driver.class.getName(), URL, "sa", "", sql, errors::add)).isTrue();
+        assertThat(ddlScript.run("select 1 from dual#", "#", errors::add)).isTrue();
+        assertThat(errors).isEmpty();
     }
 
     /**

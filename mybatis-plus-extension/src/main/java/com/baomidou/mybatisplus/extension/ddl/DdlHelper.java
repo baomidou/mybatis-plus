@@ -17,6 +17,7 @@ package com.baomidou.mybatisplus.extension.ddl;
 
 import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.core.toolkit.StringPool;
+import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.extension.ddl.history.*;
 import com.baomidou.mybatisplus.extension.toolkit.JdbcUtils;
 import org.apache.ibatis.io.Resources;
@@ -99,7 +100,7 @@ public class DdlHelper {
      * @param ddlGenerator DDL 生成器
      * @param connection 数据库连接 (自行控制回收)
      * @param sqlFiles SQL 文件列表
-     * @param scriptRunnerConsumer 自定义 ScriptRunner 函数
+     * @param scriptRunnerConsumer 为每个待执行的脚本配置 ScriptRunner，文件名中的分隔符优先
      * @param autoCommit 是否自动提交事务
      * @param ddlScriptErrorHandler 错误处理器
      * @throws SQLException SQLException
@@ -110,23 +111,19 @@ public class DdlHelper {
             DdlScriptErrorHandler ddlScriptErrorHandler) throws SQLException {
         final String jdbcUrl = connection.getMetaData().getURL();
         SqlRunner sqlRunner = new SqlRunner(connection);
-        ScriptRunner scriptRunner = getScriptRunner(connection, autoCommit);
-        if (scriptRunnerConsumer != null) {
-            scriptRunnerConsumer.accept(scriptRunner);
-        }
         if (null == ddlGenerator) {
             ddlGenerator = getDdlGenerator(jdbcUrl);
         }
         if (!ddlGenerator.existTable(connection)) {
-            scriptRunner.runScript(new StringReader(ddlGenerator.createDdlHistory()));
+            getScriptRunner(connection, autoCommit).runScript(new StringReader(ddlGenerator.createDdlHistory()));
         }
         // 执行 SQL 脚本
         for (String sqlFile : sqlFiles) {
             try {
-                String delimiter = StringPool.SEMICOLON;
+                String customDelimiter = null;
                 String[] sqlFileArr = sqlFile.split(StringPool.HASH);
                 if (sqlFileArr.length == 2) {
-                    delimiter = sqlFileArr[1];
+                    customDelimiter = sqlFileArr[1];
                     sqlFile = sqlFileArr[0];
                 }
                 List<Map<String, Object>> objectMap = sqlRunner
@@ -135,7 +132,13 @@ public class DdlHelper {
                     if (LOG.isDebugEnabled()) {
                         LOG.debug("Run script file: " + sqlFile);
                     }
-                    scriptRunner.setDelimiter(delimiter);
+                    ScriptRunner scriptRunner = getScriptRunner(connection, autoCommit);
+                    if (scriptRunnerConsumer != null) {
+                        scriptRunnerConsumer.accept(scriptRunner);
+                    }
+                    if (StringUtils.isNotBlank(customDelimiter)) {
+                        scriptRunner.setDelimiter(customDelimiter);
+                    }
                     File file = new File(sqlFile);
                     try (Reader reader = file.exists()
                             ? new FileReader(file)
