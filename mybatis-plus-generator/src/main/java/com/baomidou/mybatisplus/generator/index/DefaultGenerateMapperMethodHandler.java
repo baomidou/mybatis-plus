@@ -100,6 +100,11 @@ public class DefaultGenerateMapperMethodHandler extends AbstractMapperMethodHand
                         || tableField.getPropertyName().equals(entity.getLogicDeletePropertyName())) {
                     continue;
                 }
+                if (!tableFieldList.isEmpty()) {
+                    baseWrapperBuilder.append(".");
+                    baseMethodNameBuilder.append("And");
+                    argsBuilder.append(", ");
+                }
                 tableFieldList.add(tableField);
                 baseMethodNameBuilder.append(tableField.getCapitalName());
                 if (indexSize > 1) {
@@ -129,11 +134,6 @@ public class DefaultGenerateMapperMethodHandler extends AbstractMapperMethodHand
                 } else {
                     argsBuilder.append(tableField.getColumnType().getType()).append(" ")
                             .append(tableField.getPropertyName());
-                }
-                if (i < indexSize - 1) {
-                    baseWrapperBuilder.append(".");
-                    baseMethodNameBuilder.append("And");
-                    argsBuilder.append(", ");
                 }
             }
             String baseMethodName = baseMethodNameBuilder.toString();
