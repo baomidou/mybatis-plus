@@ -315,4 +315,18 @@ public class DdlHelperTest {
         runAndRecord(new OracleDdlGenerator("TEST1"), dataSource);
     }
 
+    @Test
+    void createsTheSQLiteHistoryTableWhenOnlyASimilarlyNamedTableExists() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+                var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE ddlXhistory (id INTEGER)");
+            var generator = new SQLiteDdlGenerator();
+            assertThat(generator.existTable(connection)).isFalse();
+            DdlHelper.runScript(generator, connection, SCRIPTS, true, THROWS);
+            assertThat(historyRows(connection, "ddl_history")).containsExactly(RECORDED);
+            statement.execute("ALTER TABLE ddl_history RENAME TO history_tmp");
+            statement.execute("ALTER TABLE history_tmp RENAME TO DDL_HISTORY");
+            assertThat(generator.existTable(connection)).isTrue();
+        }
+    }
 }
