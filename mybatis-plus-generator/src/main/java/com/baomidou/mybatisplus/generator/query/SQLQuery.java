@@ -27,6 +27,8 @@ import com.baomidou.mybatisplus.generator.config.rules.IColumnType;
 import com.baomidou.mybatisplus.generator.jdbc.DatabaseMetaDataWrapper;
 import org.jetbrains.annotations.NotNull;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 
@@ -62,21 +64,18 @@ public class SQLQuery extends AbstractDatabaseQuery {
         List<TableInfo> includeTableList = new ArrayList<>();
         List<TableInfo> excludeTableList = new ArrayList<>();
         try {
+            Set<String> views = strategyConfig.isSkipView() ? getViewNames() : Collections.emptySet();
             dbQuery.execute(dbQuery.tablesSql(), result -> {
                 String tableName = result.getStringResult(dbQuery.tableName());
-                if (StringUtils.isNotBlank(tableName)) {
+                if (StringUtils.isNotBlank(tableName) && !views.contains(tableName)) {
                     TableInfo tableInfo = new TableInfo(this.configBuilder, tableName);
-                    String tableComment = result.getTableComment();
-                    // 跳过视图
-                    if (!(strategyConfig.isSkipView() && tableComment.toUpperCase(Locale.ROOT).contains("VIEW"))) {
-                        tableInfo.setComment(tableComment);
-                        if (isInclude && strategyConfig.matchIncludeTable(tableName)) {
-                            includeTableList.add(tableInfo);
-                        } else if (isExclude && strategyConfig.matchExcludeTable(tableName)) {
-                            excludeTableList.add(tableInfo);
-                        }
-                        tableList.add(tableInfo);
+                    tableInfo.setComment(result.getTableComment());
+                    if (isInclude && strategyConfig.matchIncludeTable(tableName)) {
+                        includeTableList.add(tableInfo);
+                    } else if (isExclude && strategyConfig.matchExcludeTable(tableName)) {
+                        excludeTableList.add(tableInfo);
                     }
+                    tableList.add(tableInfo);
                 }
             });
             filter(tableList, includeTableList, excludeTableList);
@@ -89,6 +88,23 @@ public class SQLQuery extends AbstractDatabaseQuery {
             // 数据库操作完成,释放连接对象
             dbQuery.closeConnection();
         }
+    }
+
+    private Set<String> getViewNames() throws SQLException {
+        Set<String> views = new HashSet<>();
+        Connection connection = dbQuery.getConnection();
+        String schema = dataSourceConfig.getSchemaName();
+        try (ResultSet rows = connection.getMetaData()
+                .getTables(connection.getCatalog(), schema, null, new String[]{"VIEW"})) {
+            while (rows.next()) {
+                // JDBC 将 schema 解释为模式。带下划线的 schema 也可能匹配到其他命名空间。
+                String owner = rows.getString("TABLE_SCHEM");
+                if (schema == null || owner == null || schema.equals(owner)) {
+                    views.add(rows.getString("TABLE_NAME"));
+                }
+            }
+        }
+        return views;
     }
 
     protected void convertTableFields(@NotNull TableInfo tableInfo) {
