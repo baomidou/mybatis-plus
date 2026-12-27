@@ -55,8 +55,7 @@ public class PackageConfigTest {
     void shouldKeepCustomFileNameWithoutExtensionAsPackageKey() {
         var injectionConfig = GeneratorBuilder.injectionConfigBuilder()
                 .customFile(file -> file.fileName("Dockerfile").packageName("docker").templatePath("docker.vm"))
-                .customFile(file -> file.fileName("Dto.test.java").packageName("dto").templatePath("dto.vm"))
-                .build();
+                .customFile(file -> file.fileName("Dto.test.java").packageName("dto").templatePath("dto.vm")).build();
 
         var packageInfo = GeneratorBuilder.packageConfigBuilder().build().getPackageInfo(injectionConfig);
         assertThat(packageInfo).containsEntry("Dockerfile", "com.baomidou.docker")
