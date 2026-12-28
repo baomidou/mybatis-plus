@@ -674,11 +674,16 @@ public class H2CodeGeneratorTest extends BaseGeneratorSample {
                         .customFile(
                                 file -> file.fileName("VO.java").templatePath("/templates/vo.java.vm")
                                         .enableFileOverride().filePath(voDir.toString()))
+                        .customFile(
+                                file -> file.fileName("export").templatePath("/templates/test.vm")
+                                        .filePath(tempDir.toString()).packageName("db.bin")
+                                        .formatNameFunction(table -> table.getName() + "-"))
                         .build());
         generator.global(tempGlobalConfig().build());
         generator.execute();
 
         assertThat(Files.readString(dtoDir.resolve("TSimpleDTO.java"), StandardCharsets.UTF_8)).contains("测试注入 118");
         assertThat(voDir.resolve("TSimpleVO.java")).exists();
+        assertThat(Files.readString(tempDir.resolve("db/bin/t_simple-export"))).contains("TSimple");
     }
 }

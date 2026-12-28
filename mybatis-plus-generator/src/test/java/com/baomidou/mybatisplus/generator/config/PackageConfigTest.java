@@ -54,11 +54,11 @@ public class PackageConfigTest {
     @Test
     void shouldKeepCustomFileNameWithoutExtensionAsPackageKey() {
         var injectionConfig = GeneratorBuilder.injectionConfigBuilder()
-                .customFile(file -> file.fileName("Dockerfile").packageName("docker").templatePath("docker.vm"))
+                .customFile(file -> file.fileName("export").packageName("db.bin").templatePath("/templates/test.vm"))
                 .customFile(file -> file.fileName("Dto.test.java").packageName("dto").templatePath("dto.vm")).build();
 
         var packageInfo = GeneratorBuilder.packageConfigBuilder().build().getPackageInfo(injectionConfig);
-        assertThat(packageInfo).containsEntry("Dockerfile", "com.baomidou.docker")
+        assertThat(packageInfo).containsEntry("export", "com.baomidou.db.bin")
                 .containsEntry("Dto.test", "com.baomidou.dto");
     }
 
