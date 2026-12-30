@@ -2,6 +2,7 @@ package com.baomidou.mybatisplus.core.conditions;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.core.exceptions.MybatisPlusException;
 import org.apache.ibatis.mapping.BoundSql;
 import org.apache.ibatis.mapping.ParameterMapping;
 import org.apache.ibatis.scripting.xmltags.XMLLanguageDriver;
@@ -15,6 +16,7 @@ import java.util.Collections;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * @author miemie
@@ -56,6 +58,39 @@ class AbstractWrapperTest {
             ex = e;
         }
         assertThat(ex).isNotNull();
+    }
+
+    @Test
+    void bindByArgumentIndexWithPlainMappingsFirst() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>().setParamAlias("filter");
+        String sql = wrapper.formatSqlMaybeWithParam(
+                "a={1} OR b={0,jdbcType=INTEGER} OR c={0} OR d={1} OR e={0,jdbcType=BIGINT}", 42, 7);
+
+        assertThat(sql).isEqualTo(
+                "a=#{filter.paramNameValuePairs.MPGENVAL4} OR b=#{filter.paramNameValuePairs.MPGENVAL2,jdbcType=INTEGER} "
+                        + "OR c=#{filter.paramNameValuePairs.MPGENVAL1} OR d=#{filter.paramNameValuePairs.MPGENVAL4} "
+                        + "OR e=#{filter.paramNameValuePairs.MPGENVAL3,jdbcType=BIGINT}");
+        assertThat(wrapper.getParamNameValuePairs()).hasSize(4).containsEntry("MPGENVAL1", 42)
+                .containsEntry("MPGENVAL2", 42).containsEntry("MPGENVAL3", 42).containsEntry("MPGENVAL4", 7);
+    }
+
+    @Test
+    void leaveUnmatchedPlaceholdersUntouched() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>();
+        String sql = wrapper.formatSqlMaybeWithParam("a={00} OR b={0} OR c={2147483648} OR d={1,jdbcType=BIGINT}", 42);
+
+        assertThat(sql).isEqualTo(
+                "a={00} OR b=#{ew.paramNameValuePairs.MPGENVAL1} OR c={2147483648} OR d={1,jdbcType=BIGINT}");
+        assertThat(wrapper.getParamNameValuePairs()).containsOnlyKeys("MPGENVAL1");
+    }
+
+    @Test
+    void reportFirstMissingArgumentAfterBindingEarlierOnes() {
+        QueryWrapper<Object> wrapper = new QueryWrapper<>();
+        assertThatThrownBy(() -> wrapper.formatSqlMaybeWithParam("a={2} OR b={0}", 42, 7, 8))
+                .isInstanceOf(MybatisPlusException.class)
+                .hasMessage("Please check the syntax correctness! sql not contains: \"{1}\"");
+        assertThat(wrapper.getParamNameValuePairs()).hasSize(1).containsEntry("MPGENVAL1", 42);
     }
 
     @Test
