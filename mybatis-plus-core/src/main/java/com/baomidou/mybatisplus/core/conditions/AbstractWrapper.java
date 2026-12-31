@@ -50,6 +50,9 @@ import static java.util.stream.Collectors.joining;
 public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, R, Children>> extends Wrapper<T>
         implements Compare<Children, R>, Nested<Children, Children>, Join<Children>, Func<Children, R> {
 
+    private static final Pattern PARAM_PLACEHOLDER = Pattern
+            .compile("[{]([0-9]+)(?:,([\\p{javaJavaIdentifierPart}.,=]+))?}");
+
     /**
      * 占位符
      */
@@ -531,29 +534,51 @@ public abstract class AbstractWrapper<T, R, Children extends AbstractWrapper<T, 
         if (StringUtils.isBlank(sqlStr)) {
             return null;
         }
-        if (ArrayUtils.isNotEmpty(params)) {
-            for (int i = 0; i < params.length; ++i) {
-                String target = Constants.LEFT_BRACE + i + Constants.RIGHT_BRACE;
-                boolean found = false;
-                if (sqlStr.contains(target)) {
-                    sqlStr = sqlStr.replace(target, formatParam(null, params[i]));
-                    found = true;
-                }
-                Matcher matcher = Pattern.compile("[{]" + i + ",[\\p{javaJavaIdentifierPart}.,=]+}").matcher(sqlStr);
-                while (matcher.find()) {
-                    String group = matcher.group();
-                    if (sqlStr.contains(group)) {
-                        sqlStr = sqlStr.replace(
-                                group, formatParam(group.substring(target.length(), group.length() - 1), params[i]));
-                    }
-                    found = true;
-                }
-                if (!found) {
-                    throw ExceptionUtils.mpe("Please check the syntax correctness! sql not contains: \"%s\"", target);
-                }
+        if (ArrayUtils.isEmpty(params)) {
+            return sqlStr;
+        }
+        Matcher matcher = PARAM_PLACEHOLDER.matcher(sqlStr);
+        // 单个占位符无需分组，避免常见的单参数调用额外分配集合。
+        if (params.length == 1 && matcher.find()) {
+            if ("0".equals(matcher.group(1)) && sqlStr.indexOf('{', matcher.end()) < 0) {
+                return sqlStr.replace(matcher.group(), formatParam(matcher.group(2), params[0]));
+            }
+            matcher.reset();
+        }
+
+        // 下标按原文匹配，保留 {00} 和超出范围的占位符。
+        Map<String, Set<String>> placeholders = new HashMap<>();
+        while (matcher.find()) {
+            placeholders.computeIfAbsent(matcher.group(1), key -> new LinkedHashSet<>()).add(matcher.group());
+        }
+
+        // 保持原有绑定顺序：按参数下标，普通占位符优先，再按映射首次出现的顺序。
+        Map<String, String> replacements = new HashMap<>();
+        for (int i = 0; i < params.length; ++i) {
+            String target = Constants.LEFT_BRACE + i + Constants.RIGHT_BRACE;
+            Set<String> tokens = placeholders.get(String.valueOf(i));
+            if (tokens == null) {
+                throw ExceptionUtils.mpe("Please check the syntax correctness! sql not contains: \"%s\"", target);
+            }
+            if (tokens.remove(target)) {
+                replacements.put(target, formatParam(null, params[i]));
+            }
+            for (String token : tokens) {
+                replacements.put(token, formatParam(token.substring(target.length(), token.length() - 1), params[i]));
             }
         }
-        return sqlStr;
+
+        StringBuilder result = new StringBuilder(sqlStr.length());
+        int start = 0;
+        matcher.reset();
+        while (matcher.find()) {
+            String replacement = replacements.get(matcher.group());
+            if (replacement != null) {
+                result.append(sqlStr, start, matcher.start()).append(replacement);
+                start = matcher.end();
+            }
+        }
+        return result.append(sqlStr, start, sqlStr.length()).toString();
     }
 
     /**
