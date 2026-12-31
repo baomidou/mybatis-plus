@@ -16,6 +16,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class TypeConvertsTest {
 
     @Test
+    void mapsPostgresFloatingPointTypesByPrecision() {
+        var converter = PostgreSqlTypeConvert.INSTANCE;
+        var config = new GlobalConfig.Builder().build();
+        assertThat(converter.processTypeConvert(config, "real")).isEqualTo(DbColumnType.FLOAT);
+        assertThat(converter.processTypeConvert(config, "float4")).isEqualTo(DbColumnType.FLOAT);
+        assertThat(converter.processTypeConvert(config, "double precision")).isEqualTo(DbColumnType.DOUBLE);
+        assertThat(converter.processTypeConvert(config, "FLOAT8")).isEqualTo(DbColumnType.DOUBLE);
+        assertThat(converter.processTypeConvert(config, "real[]")).isEqualTo(DbColumnType.STRING);
+    }
+
+    @Test
     void preservesPostgresTimeOfDay() {
         var converter = PostgreSqlTypeConvert.INSTANCE;
         var javaTime = new GlobalConfig.Builder().dateType(DateType.TIME_PACK).build();

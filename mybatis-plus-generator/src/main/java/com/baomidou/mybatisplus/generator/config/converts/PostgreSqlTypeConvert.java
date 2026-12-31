@@ -17,6 +17,7 @@ package com.baomidou.mybatisplus.generator.config.converts;
 
 import com.baomidou.mybatisplus.generator.config.GlobalConfig;
 import com.baomidou.mybatisplus.generator.config.ITypeConvert;
+import com.baomidou.mybatisplus.generator.config.converts.select.Branch;
 import com.baomidou.mybatisplus.generator.config.rules.DbColumnType;
 import com.baomidou.mybatisplus.generator.config.rules.IColumnType;
 import org.jetbrains.annotations.NotNull;
@@ -55,6 +56,7 @@ public class PostgreSqlTypeConvert implements ITypeConvert {
                 .test(contains("bigint").then(LONG)).test(contains("int").then(INTEGER))
                 .test(containsAny("date", "time").then(t -> toDateType(config, t))).test(contains("bit").then(BOOLEAN))
                 .test(containsAny("decimal", "numeric").then(BIG_DECIMAL)).test(contains("bytea").then(BYTE_ARRAY))
+                .test(Branch.of("real"::equals, t -> FLOAT)).test(Branch.of("float8"::equals, t -> DOUBLE))
                 .test(contains("float").then(FLOAT)).test(contains("double").then(DOUBLE))
                 .test(contains("boolean").then(BOOLEAN)).or(STRING);
     }
