@@ -67,7 +67,8 @@ public class CustomFile {
      * @since 3.5.10
      */
     public String getShortName() {
-        return fileName.substring(0, fileName.lastIndexOf("."));
+        int index = fileName.lastIndexOf('.');
+        return index < 0 ? fileName : fileName.substring(0, index);
     }
 
     /**
