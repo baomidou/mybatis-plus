@@ -31,22 +31,39 @@ import java.util.regex.Pattern;
  */
 public class SQLServer2005Dialect implements IDialect {
 
-    private static final Pattern ORDER_BY_PATTERN = Pattern.compile("\\((.)*order by(.)*\\)");
+    private static final String ORDER_BY = "order by";
 
     private static final Pattern SELECT_PATTERN = Pattern.compile("(?i)select\\s+(distinct\\s+)?");
 
+    /**
+     * 获取外层查询的 ORDER BY 片段
+     * <p>
+     * 只识别不在括号内的 ORDER BY，子查询、窗口函数 OVER (...) 中的 ORDER BY 不算在内；单引号字符串里的内容会被跳过。
+     *
+     * @param sql 原始 SQL
+     * @return 外层 ORDER BY 片段，没有时返回空字符串
+     */
     public String getOrderByPart(String sql) {
-        String order_by = "order by";
-        int lastIndex = sql.toLowerCase(Locale.ROOT).lastIndexOf(order_by);
-        if (lastIndex == -1) {
-            return StringPool.EMPTY;
+        int depth = 0;
+        int lastIndex = -1;
+        int length = sql.length();
+        for (int i = 0; i < length; i++) {
+            char c = sql.charAt(i);
+            if (c == '\'') {
+                int end = sql.indexOf('\'', i + 1);
+                if (end == -1) {
+                    break;
+                }
+                i = end;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+            } else if (depth == 0 && sql.regionMatches(true, i, ORDER_BY, 0, ORDER_BY.length())) {
+                lastIndex = i;
+            }
         }
-        Matcher matcher = ORDER_BY_PATTERN.matcher(sql);
-        if (!matcher.find()) {
-            return sql.substring(lastIndex);
-        }
-        int end = matcher.end();
-        return lastIndex < end ? StringPool.EMPTY : sql.substring(lastIndex);
+        return lastIndex == -1 ? StringPool.EMPTY : sql.substring(lastIndex);
     }
 
     @Override
