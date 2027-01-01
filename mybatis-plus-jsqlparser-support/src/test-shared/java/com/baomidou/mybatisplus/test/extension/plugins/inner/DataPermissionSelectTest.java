@@ -48,6 +48,22 @@ class DataPermissionSelectTest extends InnerInterceptorTestSupport {
 
     private void registerSelectCases() {
         addSql2(
+                "SELECT * FROM user a NATURAL JOIN orders b",
+                "SELECT * FROM user a NATURAL JOIN orders b WHERE a.allowed = 1 AND b.allowed = 1");
+        addSql2(
+                "SELECT * FROM user a NATURAL INNER JOIN orders b",
+                "SELECT * FROM user a INNER JOIN orders b WHERE a.allowed = 1 AND b.allowed = 1");
+        addSql2(
+                "SELECT * FROM user a INNER JOIN orders b",
+                "SELECT * FROM user a INNER JOIN orders b WHERE a.allowed = 1 AND b.allowed = 1");
+        addSql2(
+                "SELECT * FROM user a JOIN orders b",
+                "SELECT * FROM user a JOIN orders b WHERE a.allowed = 1 AND b.allowed = 1");
+        addSql2("SELECT * FROM user a JOIN orders b INNER JOIN item c", """
+                SELECT * FROM user a JOIN orders b INNER JOIN item c WHERE a.allowed = 1 AND b.allowed = 1 \
+                AND c.allowed = 1""");
+
+        addSql2(
                 "SELECT (SELECT MAX(id) FROM role) FROM user",
                 "SELECT (SELECT MAX(id) FROM role) FROM user WHERE user.allowed = 1", SKIP_ROLE_FILTER);
         addSql2(

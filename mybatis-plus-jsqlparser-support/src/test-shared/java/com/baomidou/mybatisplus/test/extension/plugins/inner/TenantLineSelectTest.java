@@ -193,6 +193,22 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
     }
 
     private void registerJoinCases() {
+        addSql2(
+                "SELECT * FROM user a NATURAL JOIN orders b",
+                "SELECT * FROM user a NATURAL JOIN orders b WHERE a.tenant_id = 1 AND b.tenant_id = 1");
+        addSql2(
+                "SELECT * FROM user a NATURAL INNER JOIN orders b",
+                "SELECT * FROM user a INNER JOIN orders b WHERE a.tenant_id = 1 AND b.tenant_id = 1");
+        addSql2(
+                "SELECT * FROM user a INNER JOIN orders b",
+                "SELECT * FROM user a INNER JOIN orders b WHERE a.tenant_id = 1 AND b.tenant_id = 1");
+        addSql2(
+                "SELECT * FROM user a JOIN orders b",
+                "SELECT * FROM user a JOIN orders b WHERE a.tenant_id = 1 AND b.tenant_id = 1");
+        addSql2(
+                "SELECT * FROM user a NATURAL LEFT JOIN orders b",
+                "SELECT * FROM user a NATURAL LEFT JOIN orders b WHERE a.tenant_id = 1");
+
         // left join
         addSql3("SELECT * FROM user e left join order e1 on e1.id = e.id WHERE e.id = ? OR e.name = ?", """
                 SELECT * FROM user e LEFT JOIN order e1 ON e1.tenant_id = 1 AND e1.id = e.id WHERE e.tenant_id = \
@@ -297,6 +313,12 @@ class TenantLineSelectTest extends InnerInterceptorTestSupport {
                 = 1) ON e.id = e2.id AND e.tenant_id = 1 WHERE e1.tenant_id = 1""");
 
         // 多个 on 尾缀的
+        addSql3("SELECT * FROM user a INNER JOIN orders b INNER JOIN item c ON c.id = b.id ON b.id = a.id", """
+                SELECT * FROM user a INNER JOIN orders b INNER JOIN item c ON c.tenant_id = 1 AND c.id = b.id \
+                ON a.tenant_id = 1 AND b.tenant_id = 1 AND b.id = a.id""", """
+                SELECT * FROM user a INNER JOIN orders b INNER JOIN item c ON c.id = b.id AND c.tenant_id = 1 \
+                ON b.id = a.id AND a.tenant_id = 1 AND b.tenant_id = 1""");
+
         addSql3("""
                 SELECT * FROM user e LEFT JOIN order e1 LEFT JOIN item e2 ON e2.id = e1.id ON e1.id = e.id \
                 WHERE (e.id = ? OR e.NAME = ?)""", """
